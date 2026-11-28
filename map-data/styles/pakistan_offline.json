@@ -1,0 +1,48 @@
+{
+  "version": 8,
+  "name": "SignalShield Pakistan Offline",
+  "sources": {
+    "pakistan": {
+      "type": "vector",
+      "url": "pmtiles://file:///PATH/TO/pakistan.pmtiles"
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#080E1D"
+      }
+    },
+    {
+      "id": "landcover",
+      "type": "fill",
+      "source": "pakistan",
+      "source-layer": "landcover",
+      "paint": {
+        "fill-color": "#152238",
+        "fill-opacity": 0.7
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "pakistan",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#163A61"
+      }
+    },
+    {
+      "id": "roads",
+      "type": "line",
+      "source": "pakistan",
+      "source-layer": "transportation",
+      "paint": {
+        "line-color": "#38BDF8",
+        "line-width": 1.5
+      }
+    }
+  ]
+}

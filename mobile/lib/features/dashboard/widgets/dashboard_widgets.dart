@@ -5,123 +5,153 @@ import '../../../app/theme/app_colors.dart';
 // DASHBOARD HEADER
 // --------------------------------------------------
 
+
 class DashboardHeader extends StatelessWidget {
-  const DashboardHeader({super.key});
+  final VoidCallback onLogout;
+
+  const DashboardHeader({
+    super.key,
+    required this.onLogout,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'SignalShield Cargo',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              child: const Icon(
-                Icons.shield_outlined,
-                color: AppColors.primaryLight,
-                size: 30,
+              SizedBox(height: 4),
+              Text(
+                'Fleet Overview',
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 12,
+                ),
               ),
+            ],
+          ),
+        ),
+
+        PopupMenuButton<String>(
+          tooltip: 'Profile options',
+          onSelected: (value) {
+            if (value == 'logout') {
+              _showLogoutConfirmation(context);
+            }
+          },
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(
+              color: AppColors.border,
             ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          itemBuilder: (context) => [
+            PopupMenuItem<String>(
+              value: 'logout',
+              child: Row(
                 children: [
-                  Text(
-                    'SignalShield',
+                  const Icon(
+                    Icons.logout,
+                    color: AppColors.error,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Logout',
                     style: TextStyle(
                       color: AppColors.text,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    'Cargo',
-                    style: TextStyle(
-                      color: AppColors.primaryLight,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ],
               ),
             ),
-            IconButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Notifications screen will be connected later.'),
-                  ),
-                );
-              },
-              icon: const Icon(
-                Icons.notifications_none,
-                color: AppColors.text,
-                size: 27,
+          ],
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.surfaceAlt,
+              border: Border.all(
+                color: AppColors.primaryLight,
+                width: 1.2,
               ),
             ),
-            const SizedBox(width: 6),
-            CircleAvatar(
-              radius: 21,
-              backgroundColor: AppColors.primary,
+            child: const Icon(
+              Icons.person_outline,
+              color: AppColors.primaryLight,
+              size: 22,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showLogoutConfirmation(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          title: const Text(
+            'Logout',
+            style: TextStyle(
+              color: AppColors.text,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            'Are you sure you want to log out?',
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: 13,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                onLogout();
+              },
               child: const Text(
-                'DR',
+                'Logout',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppColors.error,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 25),
-        const Text(
-          'Welcome back,',
-          style: TextStyle(
-            color: AppColors.muted,
-            fontSize: 20,
-          ),
-        ),
-        const SizedBox(height: 3),
-        const Text(
-          'Monitor. Secure. Deliver.',
-          style: TextStyle(
-            color: AppColors.text,
-            fontSize: 23,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 12),
-        const Row(
-          children: [
-            Icon(
-              Icons.circle,
-              color: AppColors.success,
-              size: 11,
-            ),
-            SizedBox(width: 8),
-            Text(
-              'System Online',
-              style: TextStyle(
-                color: AppColors.success,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
-
 // --------------------------------------------------
 // DASHBOARD STATISTIC CARD
 // --------------------------------------------------
@@ -184,7 +214,12 @@ class DashboardStatCard extends StatelessWidget {
 // --------------------------------------------------
 
 class LiveTrackingCard extends StatelessWidget {
-  const LiveTrackingCard({super.key});
+  const LiveTrackingCard({
+    super.key,
+    this.onTap,
+  });
+
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -622,7 +657,12 @@ class JourneyProgressCard extends StatelessWidget {
 // --------------------------------------------------
 
 class SpoofingAlertCard extends StatelessWidget {
-  const SpoofingAlertCard({super.key});
+  final VoidCallback? onTap;
+
+  const SpoofingAlertCard({
+    super.key,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -667,13 +707,16 @@ class SpoofingAlertCard extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Alert details screen will be connected later.'),
-                ),
-              );
-            },
+            onPressed: onTap ??
+                    () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Alert details screen will be connected later.',
+                      ),
+                    ),
+                  );
+                },
             icon: const Icon(
               Icons.arrow_forward_ios,
               color: AppColors.primaryLight,
@@ -691,7 +734,12 @@ class SpoofingAlertCard extends StatelessWidget {
 // --------------------------------------------------
 
 class RecentActivityCard extends StatelessWidget {
-  const RecentActivityCard({super.key});
+  final VoidCallback? onSeeAll;
+
+  const RecentActivityCard({
+    super.key,
+    this.onSeeAll,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -718,16 +766,21 @@ class RecentActivityCard extends StatelessWidget {
                 ),
               ),
               TextButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Full activity history will be connected later.'),
-                    ),
-                  );
-                },
+                onPressed: onSeeAll ??
+                        () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Full activity history will be connected later.',
+                          ),
+                        ),
+                      );
+                    },
                 child: const Text(
                   'See All',
-                  style: TextStyle(color: AppColors.primaryLight),
+                  style: TextStyle(
+                    color: AppColors.primaryLight,
+                  ),
                 ),
               ),
             ],
@@ -740,7 +793,10 @@ class RecentActivityCard extends StatelessWidget {
             title: 'Position updated successfully',
             subtitle: 'Location information received',
           ),
-          const Divider(color: AppColors.border, height: 24),
+          const Divider(
+            color: AppColors.border,
+            height: 24,
+          ),
           const _ActivityItem(
             icon: Icons.verified_user_outlined,
             iconColor: AppColors.success,

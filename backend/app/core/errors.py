@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
-
+import logging
 class APIError(Exception):
     def __init__(self, status: int, code: str, message: str):
         self.status = status
@@ -45,8 +45,18 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(IntegrityError)
     async def integrity_error(request: Request, exc: IntegrityError):
+
+        logging.getLogger(__name__).exception(
+            "DATABASE INTEGRITY ERROR on %s %s",
+            request.method,
+            request.url.path,
+        )
+
         return JSONResponse(
-            {"code": "conflict", "message": "The record conflicts with an existing record."},
+            {
+                "code": "conflict",
+                "message": "The record conflicts with an existing record."
+            },
             status_code=409,
         )
 
