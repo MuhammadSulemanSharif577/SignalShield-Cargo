@@ -2,15 +2,23 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
+import '../widgets/camera_follow_button.dart';
+import '../widgets/petrol_pump_marker_layer.dart';
+import '../widgets/map_status_panel.dart';
+import '../widgets/selected_pump_card.dart';
+import '../widgets/map_attribution.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:maplibre/maplibre.dart';
-
+import 'package:maplibre/maplibre.dart' hide Position;
+import 'dart:async';
 import '../../../core/services/offline_map_service.dart';
 import '../../../core/services/offline_glyph_server.dart';
 import '../../../core/services/petrol_pump_service.dart';
 import '../../map/controllers/petrol_pump_controller.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../../core/services/location_service.dart';
+import '../widgets/location_tracking_button.dart';
+import '../widgets/tracking_status_panel.dart';
 class OfflineMapView extends StatefulWidget {
   const OfflineMapView({super.key});
 
@@ -22,6 +30,97 @@ class _OfflineMapViewState extends State<OfflineMapView> {
   final OfflineGlyphServer _glyphServer = OfflineGlyphServer();
   late final PetrolPumpController _petrolPumpController;
   late final Future<(File, String)> _mapResources;
+  bool _isTracking = false;
+  bool _isCameraFollowing = true;
+  MapController? _mapController;
+  Map<String, dynamic>? _selectedPump;
+  StreamSubscription<Position>? _positionStreamSubscription;
+  final LocationService _locationService = LocationService();
+  double? _gpsAccuracy;
+  DateTime? _lastLocationUpdate;
+
+  Position? _currentPosition;
+  bool _isGettingLocation = false;
+  String? _locationError;
+
+  void _onPetrolPumpTapped(LayerFeatureEvent event) {
+    final index = event.index;
+
+    if (index < 0 || index >= _petrolPumpController.pumps.length) {
+      return;
+    }
+
+    setState(() {
+      _selectedPump = _petrolPumpController.pumps[index];
+    });
+  }
+
+
+  void _startLocationTracking() {
+    _positionStreamSubscription?.cancel();
+
+    setState(() {
+      _isTracking = true;
+    });
+
+    _positionStreamSubscription =
+        _locationService.getPositionStream().listen(
+              (position) async {
+            if (!mounted) return;
+
+            setState(() {
+              _currentPosition = position;
+              _gpsAccuracy = position.accuracy;
+              _lastLocationUpdate = position.timestamp;
+              _locationError = null;
+            });
+
+            if (_mapController != null && _isCameraFollowing) {
+              await _mapController!.moveCamera(
+                CameraUpdate.position(
+                  center: Geographic(
+                    lon: position.longitude,
+                    lat: position.latitude,
+                  ),
+                  zoom: 15,
+                ),
+              );
+            }
+
+            debugPrint(
+              'LIVE GPS UPDATE: '
+                  '${position.latitude}, ${position.longitude}',
+            );
+          },
+          onError: (error) {
+            if (!mounted) return;
+
+            setState(() {
+              _isTracking = false;
+              _locationError = error.toString();
+            });
+
+            debugPrint('LIVE GPS ERROR: $error');
+          },
+        );
+  }
+
+  void _stopLocationTracking() {
+    _positionStreamSubscription?.cancel();
+    _positionStreamSubscription = null;
+
+    if (!mounted) return;
+
+    setState(() {
+      _isTracking = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Location tracking stopped.'),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -68,6 +167,80 @@ class _OfflineMapViewState extends State<OfflineMapView> {
         },
       );
     }).toList();
+  }
+
+
+
+
+  Future<void> _getCurrentLocation() async {
+    setState(() {
+      _isGettingLocation = true;
+      _locationError = null;
+    });
+
+
+
+
+    try {
+      final position =
+      await _locationService.getCurrentLocation();
+
+      if (!mounted) return;
+
+      setState(() {
+        _currentPosition = position;
+        _isGettingLocation = false;
+      });
+
+      _startLocationTracking();
+
+      debugPrint('MAP CONTROLLER: $_mapController');
+
+      if (_mapController != null) {
+        debugPrint(
+          'MOVING CAMERA TO: '
+              '${position.latitude}, ${position.longitude}',
+        );
+
+        await _mapController!.moveCamera(
+          CameraUpdate.position(
+            center: Geographic(
+              lon: position.longitude,
+              lat: position.latitude,
+            ),
+            zoom: 15,
+          ),
+        );
+
+        debugPrint('CAMERA MOVE COMMAND COMPLETED');
+        final camera = await _mapController!.getCamera();
+        debugPrint('CAMERA AFTER MOVE: $camera');
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Location acquired!\n'
+                'Latitude: ${position.latitude}\n'
+                'Longitude: ${position.longitude}',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isGettingLocation = false;
+        _locationError = e.toString();
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to get location: $e'),
+        ),
+      );
+    }
   }
 
 
@@ -284,6 +457,7 @@ class _OfflineMapViewState extends State<OfflineMapView> {
     unawaited(_glyphServer.stop());
     _petrolPumpController.removeListener(_onPetrolPumpsChanged);
     _petrolPumpController.dispose();
+    _positionStreamSubscription?.cancel();
     super.dispose();
   }
 
@@ -327,42 +501,40 @@ class _OfflineMapViewState extends State<OfflineMapView> {
           return Stack(
             children: [
 
-
-
               MapLibreMap(
+                onMapCreated: (controller) {
+                  _mapController = controller;
+                },
                 layers: [
-
-                  MarkerLayer(
+                  PetrolPumpMarkerLayer.create(
                     points: _petrolPumpFeatures,
-
-                    // Petrol pump icon
-                    icon: const .iconData(
-                      Icons.local_gas_station,
-                      color: Color(0xFFF59E0B),
-                      size: 40,
-                    ),
-                    iconSize: const .literal(1.0),
-                    iconAnchor: const .literal(IconAnchor.bottom),
-                    iconAllowOverlap: const .literal(true),
-                    iconIgnorePlacement: const .literal(true),
-
-                    // Petrol pump name underneath the icon
-                    textField: const Expression.raw(['get', 'name']),
-                    textFont: const .literal([
-                      'Klokantech Noto Sans Regular',
-                    ]),
-                    textSize: const .literal(12),
-                    textColor: const .literal(Color(0xFFFFFFFF)),
-                    textHaloColor: const .literal(Color(0xFF080E1D)),
-                    textHaloWidth: const .literal(2),
-
-                    // Move the name below the icon
-                    textOffset: const .literal(Offset(0, 2.0)),
-
-                    minZoom: 10,
+                    onClick: _onPetrolPumpTapped,
                   ),
 
-
+                  if (_currentPosition != null)
+                    MarkerLayer(
+                      points: [
+                        Feature<Point>(
+                          id: 'current-driver-location',
+                          geometry: Point.build([
+                            _currentPosition!.longitude,
+                            _currentPosition!.latitude,
+                          ]),
+                          properties: {
+                            'name': 'Your Location',
+                          },
+                        ),
+                      ],
+                      icon: const .iconData(
+                        Icons.my_location,
+                        color: Color(0xFF38BDF8),
+                        size: 38,
+                      ),
+                      iconSize: const .literal(1.0),
+                      iconAnchor: const .literal(IconAnchor.center),
+                      iconAllowOverlap: const .literal(true),
+                      iconIgnorePlacement: const .literal(true),
+                    ),
                 ],
 
                 options: MapOptions(
@@ -383,47 +555,84 @@ class _OfflineMapViewState extends State<OfflineMapView> {
               ),
 
 
-              Positioned(
-                top: 12,
-                left: 12,
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF151D30),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Petrol pumps: ${_petrolPumpController.pumps.length}\n'
-                        'Online: ${_petrolPumpController.isOnline}\n'
-                        'Loading: ${_petrolPumpController.isLoading}\n'
-                        'Error: ${_petrolPumpController.error ?? "None"}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+              TrackingStatusPanel(
+                isTracking: _isTracking,
+                accuracy: _gpsAccuracy,
+                lastUpdate: _lastLocationUpdate,
               ),
 
               Positioned(
-                left: 12,
-                bottom: 12,
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF151D30),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    '© OpenStreetMap contributors',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                    ),
-                  ),
+                right: 16,
+                bottom: 82,
+                child: CameraFollowButton(
+                  isFollowing: _isCameraFollowing,
+                  onPressed: () {
+                    setState(() {
+                      _isCameraFollowing = !_isCameraFollowing;
+                    });
+
+                    // If re-enabled, immediately center on current position.
+                    if (_isCameraFollowing && _currentPosition != null) {
+                      _mapController?.moveCamera(
+                        CameraUpdate.position(
+                          center: Geographic(
+                            lon: _currentPosition!.longitude,
+                            lat: _currentPosition!.latitude,
+                          ),
+                          zoom: 15,
+                        ),
+                      );
+                    }
+                  },
                 ),
               ),
+
+
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: LocationTrackingButton(
+                  isTracking: _isTracking,
+                  isGettingLocation: _isGettingLocation,
+                  onPressed: () {
+                    if (_isTracking) {
+                      _stopLocationTracking();
+                    } else {
+                      _getCurrentLocation();
+                    }
+                  },
+                ),
+              ),
+
+
+              MapStatusPanel(
+                pumpCount: _petrolPumpController.pumps.length,
+                isOnline: _petrolPumpController.isOnline,
+                isLoading: _petrolPumpController.isLoading,
+                error: _petrolPumpController.error,
+              ),
+
+              if (_selectedPump != null)
+                SelectedPumpCard(
+                  pump: _selectedPump!,
+                  onClose: () {
+                    setState(() {
+                      _selectedPump = null;
+                    });
+                  },
+                  onGetDirections: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Destination selected. Route calculation is next.',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+
+              const MapAttribution(),
             ],
           );
         },
