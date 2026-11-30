@@ -5,7 +5,10 @@ import '../../features/authentication/views/login_view.dart';
 import '../../features/authentication/views/change_password_view.dart';
 import '../../features/authentication/viewmodels/auth_viewmodel.dart';
 import '../../features/dashboard/views/dashboard_view.dart';
+
 import '../../features/liveTracking/views/offline_map_view.dart';
+
+
 import 'route_names.dart';
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -51,7 +54,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.liveTracking,
         name: RouteNames.liveTrackingName,
+
         builder: (context, state) => const OfflineMapView(),
+
+
       ),
     ],
   );
