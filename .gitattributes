@@ -1,4 +1,5 @@
 *.pmtiles filter=lfs diff=lfs merge=lfs -text
+*.pbf filter=lfs diff=lfs merge=lfs -text
 map-data/source/*.pbf filter=lfs diff=lfs merge=lfs -text
 map-data/tools/planetiler.exe filter=lfs diff=lfs merge=lfs -text
 map-data/tools/planetiler.zip filter=lfs diff=lfs merge=lfs -text
