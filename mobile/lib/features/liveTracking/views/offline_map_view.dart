@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+
 import '../widgets/camera_follow_button.dart';
 import '../widgets/petrol_pump_marker_layer.dart';
 import '../widgets/map_status_panel.dart';
@@ -19,6 +21,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../../core/services/location_service.dart';
 import '../widgets/location_tracking_button.dart';
 import '../widgets/tracking_status_panel.dart';
+import '../../../core/services/route_service.dart';
 class OfflineMapView extends StatefulWidget {
   const OfflineMapView({super.key});
 
@@ -32,6 +35,7 @@ class _OfflineMapViewState extends State<OfflineMapView> {
   late final Future<(File, String)> _mapResources;
   bool _isTracking = false;
   bool _isCameraFollowing = true;
+  double? _remainingRouteDistanceMeters;
   MapController? _mapController;
   Map<String, dynamic>? _selectedPump;
   StreamSubscription<Position>? _positionStreamSubscription;
@@ -39,6 +43,10 @@ class _OfflineMapViewState extends State<OfflineMapView> {
   double? _gpsAccuracy;
   DateTime? _lastLocationUpdate;
 
+  final RouteService _routeService = RouteService();
+
+  RouteResult? _activeRoute;
+  bool _isCalculatingRoute = false;
   Position? _currentPosition;
   bool _isGettingLocation = false;
   String? _locationError;
@@ -55,6 +63,208 @@ class _OfflineMapViewState extends State<OfflineMapView> {
     });
   }
 
+
+  double _calculateRemainingDistance(
+      Position currentPosition,
+      RouteResult route,
+      ) {
+    final coordinates = route.coordinates;
+
+    if (coordinates.length < 2) {
+      return route.distanceMeters;
+    }
+
+    const metersPerDegree = 111320.0;
+
+    final latitudeScale = metersPerDegree;
+    final longitudeScale = metersPerDegree *
+        math.cos(currentPosition.latitude * math.pi / 180);
+
+    double bestDistanceSquared = double.infinity;
+    int bestSegmentIndex = 0;
+    double bestProjection = 0;
+
+    for (int i = 0; i < coordinates.length - 1; i++) {
+      final a = coordinates[i];
+      final b = coordinates[i + 1];
+
+      final ax = (a[0] - currentPosition.longitude) *
+          longitudeScale;
+      final ay = (a[1] - currentPosition.latitude) *
+          latitudeScale;
+
+      final bx = (b[0] - currentPosition.longitude) *
+          longitudeScale;
+      final by = (b[1] - currentPosition.latitude) *
+          latitudeScale;
+
+      final dx = bx - ax;
+      final dy = by - ay;
+
+      final lengthSquared = dx * dx + dy * dy;
+
+      double t = 0;
+
+      if (lengthSquared > 0) {
+        t = (-(ax * dx + ay * dy) / lengthSquared)
+            .clamp(0.0, 1.0);
+      }
+
+      final projectedX = ax + t * dx;
+      final projectedY = ay + t * dy;
+
+      final distanceSquared =
+          projectedX * projectedX +
+              projectedY * projectedY;
+
+      if (distanceSquared < bestDistanceSquared) {
+        bestDistanceSquared = distanceSquared;
+        bestSegmentIndex = i;
+        bestProjection = t;
+      }
+    }
+
+    final a = coordinates[bestSegmentIndex];
+    final b = coordinates[bestSegmentIndex + 1];
+
+    final segmentDistance = Geolocator.distanceBetween(
+      a[1],
+      a[0],
+      b[1],
+      b[0],
+    );
+
+    double remaining =
+        segmentDistance * (1 - bestProjection);
+
+    for (int i = bestSegmentIndex + 1;
+    i < coordinates.length - 1;
+    i++) {
+      final start = coordinates[i];
+      final end = coordinates[i + 1];
+
+      remaining += Geolocator.distanceBetween(
+        start[1],
+        start[0],
+        end[1],
+        end[0],
+      );
+    }
+
+    return remaining;
+  }
+
+  Future<void> _getDirections() async {
+    if (_currentPosition == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please acquire your current location first.'),
+        ),
+      );
+      return;
+    }
+
+    if (_selectedPump == null) return;
+
+    setState(() {
+      _isCalculatingRoute = true;
+      _activeRoute = null;
+    });
+
+    try {
+      final destinationLatitude =
+      (_selectedPump!['latitude'] as num).toDouble();
+
+      final destinationLongitude =
+      (_selectedPump!['longitude'] as num).toDouble();
+
+      final route = await _routeService.getDrivingRoute(
+        startLatitude: _currentPosition!.latitude,
+        startLongitude: _currentPosition!.longitude,
+        destinationLatitude: destinationLatitude,
+        destinationLongitude: destinationLongitude,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _activeRoute = route;
+        _remainingRouteDistanceMeters = route.distanceMeters;
+        _selectedPump = null;
+        _isCalculatingRoute = false;
+      });
+
+// Automatically zoom to show the complete route.
+      if (_mapController != null && route.coordinates.isNotEmpty) {
+        final longitudes = route.coordinates.map((p) => p[0]);
+        final latitudes = route.coordinates.map((p) => p[1]);
+
+        final west = longitudes.reduce(math.min);
+        final east = longitudes.reduce(math.max);
+        final south = latitudes.reduce(math.min);
+        final north = latitudes.reduce(math.max);
+
+        await _mapController!.animateCamera(
+          CameraUpdate.bounds(
+            GeoBox(
+              west: west,
+              south: south,
+              east: east,
+              north: north,
+            ),
+            padding: const EdgeInsets.fromLTRB(
+              48,
+              100,
+              48,
+              150,
+            ),
+          ),
+          animation: const CameraAnimation.ease(
+            duration: Duration(milliseconds: 1000),
+          ),
+        );
+      }
+
+      if (!mounted) return;
+
+      debugPrint(
+        'ROUTE DISTANCE: ${route.distanceMeters} metres',
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isCalculatingRoute = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Route calculation failed: $e'),
+        ),
+      );
+    }
+  }
+
+  String _formatRouteDistance(double meters) {
+    if (meters >= 1000) {
+      return '${(meters / 1000).toStringAsFixed(2)} km';
+    }
+
+    return '${meters.round()} m';
+  }
+
+  Feature<LineString> _buildRouteFeature(RouteResult route) {
+    final routePoints = route.coordinates.map((coordinate) {
+      return Geographic(
+        lon: coordinate[0],
+        lat: coordinate[1],
+      );
+    }).toList();
+
+    return Feature<LineString>(
+      geometry: LineString.from(routePoints),
+    );
+  }
 
   void _startLocationTracking() {
     _positionStreamSubscription?.cancel();
@@ -74,6 +284,17 @@ class _OfflineMapViewState extends State<OfflineMapView> {
               _lastLocationUpdate = position.timestamp;
               _locationError = null;
             });
+
+            if (_activeRoute != null) {
+              final remaining = _calculateRemainingDistance(
+                position,
+                _activeRoute!,
+              );
+
+              setState(() {
+                _remainingRouteDistanceMeters = remaining;
+              });
+            }
 
             if (_mapController != null && _isCameraFollowing) {
               await _mapController!.moveCamera(
@@ -506,6 +727,17 @@ class _OfflineMapViewState extends State<OfflineMapView> {
                   _mapController = controller;
                 },
                 layers: [
+
+                  if (_activeRoute != null)
+                    PolylineLayer(
+                      polylines: [
+                        _buildRouteFeature(_activeRoute!),
+                      ],
+                      color: const .literal(Color(0xFF2563EB)),
+                      width: const .literal(6),
+                    ),
+
+
                   PetrolPumpMarkerLayer.create(
                     points: _petrolPumpFeatures,
                     onClick: _onPetrolPumpTapped,
@@ -560,6 +792,84 @@ class _OfflineMapViewState extends State<OfflineMapView> {
                 accuracy: _gpsAccuracy,
                 lastUpdate: _lastLocationUpdate,
               ),
+
+              if (_activeRoute != null &&
+                  _remainingRouteDistanceMeters != null)
+                Positioned(
+                  left: 16,
+                  right: 80,
+                  bottom: 16,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF151D30),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: const Color(0xFF2563EB),
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black26,
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.navigation,
+                          color: Color(0xFF38BDF8),
+                          size: 30,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'REMAINING DISTANCE',
+                                style: TextStyle(
+                                  color: Color(0xFF8D9AB3),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _formatRouteDistance(
+                                  _remainingRouteDistanceMeters!,
+                                ),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _activeRoute = null;
+                              _remainingRouteDistanceMeters = null;
+                            });
+                          },
+                          icon: const Icon(
+                            Icons.close,
+                            color: Color(0xFF8D9AB3),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
 
               Positioned(
                 right: 16,
@@ -620,19 +930,9 @@ class _OfflineMapViewState extends State<OfflineMapView> {
                       _selectedPump = null;
                     });
                   },
-                  onGetDirections: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Destination selected. Route calculation is next.',
-                        ),
-                      ),
-                    );
-                  },
+                  onGetDirections: _getDirections,
                 ),
-
-
-              const MapAttribution(),
+              // const MapAttribution(),
             ],
           );
         },
