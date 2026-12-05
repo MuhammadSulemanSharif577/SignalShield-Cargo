@@ -1,4 +1,4 @@
-
+﻿
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     REMEMBER_ME_EXPIRE_DAYS: int = 7
 
     API_PREFIX: str = "/api/v1"
+    GNSS_MODEL_PATH: str = "models/signalshield_prototype_v2_candidate.joblib"
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     LOGIN_MAX_ATTEMPTS: int = Field(default=5, ge=1)
     LOGIN_LOCK_MINUTES: int = Field(default=15, ge=1)
@@ -30,3 +31,5 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+

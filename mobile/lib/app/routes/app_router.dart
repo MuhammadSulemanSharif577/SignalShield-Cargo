@@ -5,15 +5,15 @@ import '../../features/authentication/views/login_view.dart';
 import '../../features/authentication/views/change_password_view.dart';
 import '../../features/authentication/viewmodels/auth_viewmodel.dart';
 import '../../features/dashboard/views/dashboard_view.dart';
-
+import '../../features/dataset_collection/views/gnss_measurement_view.dart';
+import '../../features/dataset_collection/views/gnss_raw_session_history_view.dart';
+import 'package:driver_app/features/gnss_analysis/views/gnss_anomaly_replay_view.dart';
 import '../../features/liveTracking/views/offline_map_view.dart';
-
-
 import 'route_names.dart';
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: RouteNames.login,
-
     redirect: (context, route) {
       final auth = ref.read(authViewModelProvider);
       final user = auth.valueOrNull;
@@ -34,37 +34,43 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ? RouteNames.dashboard
           : null;
     },
-
     routes: [
       GoRoute(
         path: RouteNames.changePassword,
         builder: (context, state) => const ChangePasswordView(),
       ),
-
       GoRoute(
         path: RouteNames.login,
         builder: (context, state) => const LoginView(),
       ),
-
       GoRoute(
         path: RouteNames.dashboard,
         builder: (context, state) => const DashboardView(),
       ),
-
       GoRoute(
         path: RouteNames.liveTracking,
         name: RouteNames.liveTrackingName,
-
         builder: (context, state) => const OfflineMapView(),
-
-
+      ),
+      GoRoute(
+        path: RouteNames.gnssAnomalyReplay,
+        builder: (context, state) => const GnssAnomalyReplayView(),
+      ),
+      GoRoute(
+        path: RouteNames.gnssMeasurements,
+        builder: (context, state) => const GnssMeasurementView(),
+      ),
+      GoRoute(
+        path: RouteNames.gnssRawSessionHistory,
+        builder: (context, state) =>
+        const GnssRawSessionHistoryView(),
       ),
     ],
   );
 
   ref.listen(authViewModelProvider, (_, next) => router.refresh());
-
   ref.onDispose(router.dispose);
 
   return router;
 });
+

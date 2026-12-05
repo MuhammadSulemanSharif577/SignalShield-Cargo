@@ -1,21 +1,24 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/routes/route_names.dart';
 import '../../../app/theme/app_colors.dart';
+import '../../authentication/viewmodels/auth_viewmodel.dart';
 import '../widgets/dashboard_widgets.dart';
-import 'package:go_router/go_router.dart';
-class DashboardView extends StatefulWidget {
+
+class DashboardView extends ConsumerStatefulWidget {
   const DashboardView({super.key});
 
   @override
-  State<DashboardView> createState() => _DashboardViewState();
+  ConsumerState<DashboardView> createState() => _DashboardViewState();
 }
 
-class _DashboardViewState extends State<DashboardView> {
+class _DashboardViewState extends ConsumerState<DashboardView> {
   int _selectedIndex = 0;
+  bool _isLoggingOut = false;
 
-  // Bottom navigation destinations
   final List<String> _bottomTitles = [
     'Home',
     'Journeys',
@@ -30,8 +33,7 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   void _openDrawerPage(String page) {
-    Navigator.pop(context); // Close the drawer first
-
+    Navigator.pop(context);
     _navigateToPage(page);
   }
 
@@ -40,23 +42,24 @@ class _DashboardViewState extends State<DashboardView> {
       case 'Home':
         _selectBottomTab(0);
         break;
-
       case 'Journeys':
         _selectBottomTab(1);
         break;
-
       case 'Journey History':
         _selectBottomTab(2);
         break;
-
       case 'Profile & Settings':
         _selectBottomTab(3);
         break;
-
       case 'Live Tracking':
         context.go(RouteNames.liveTracking);
         break;
-
+      case 'GNSS Anomaly Replay':
+        context.go(RouteNames.gnssAnomalyReplay);
+        break;
+      case 'GNSS Dataset Collection':
+        context.go(RouteNames.gnssMeasurements);
+        break;
       default:
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -67,12 +70,32 @@ class _DashboardViewState extends State<DashboardView> {
     }
   }
 
-  void _handleLogout() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Logout functionality will be connected.'),
-      ),
-    );
+  Future<void> _handleLogout() async {
+    if (_isLoggingOut) return;
+
+    setState(() {
+      _isLoggingOut = true;
+    });
+
+    try {
+      await ref.read(authViewModelProvider.notifier).signOut();
+
+      if (!mounted) return;
+
+      context.go(RouteNames.login);
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoggingOut = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Logout could not be completed. Please try again.'),
+        ),
+      );
+    }
   }
 
   void _showLogoutConfirmation() {
@@ -97,17 +120,30 @@ class _DashboardViewState extends State<DashboardView> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
+              onPressed: _isLoggingOut
+                  ? null
+                  : () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: _isLoggingOut
+                  ? null
+                  : () {
                 Navigator.pop(dialogContext);
                 _handleLogout();
               },
-              child: const Text(
+              child: _isLoggingOut
+                  ? const SizedBox(
+                height: 18,
+                width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+                  : const Text(
                 'Logout',
-                style: TextStyle(color: AppColors.error),
+                style: TextStyle(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -137,28 +173,33 @@ class _DashboardViewState extends State<DashboardView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Dashboard header
-                  DashboardHeader(
-                    onLogout: _handleLogout,
-                  ),
+                  DashboardHeader(onLogout: _handleLogout),
 
                   SizedBox(height: sectionSpacing),
 
-                  // Dashboard statistics
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final width = constraints.maxWidth;
-                      final crossAxisCount = width >= 650 ? 4 : 2;
+
+                      final crossAxisCount = width >= 850
+                          ? 4
+                          : width >= 500
+                          ? 4
+                          : 2;
+
+                      final cardRatio = width >= 850
+                          ? 1.55
+                          : width >= 500
+                          ? 1.35
+                          : 1.15;
 
                       return GridView.count(
                         crossAxisCount: crossAxisCount,
                         shrinkWrap: true,
-                        physics:
-                        const NeverScrollableScrollPhysics(),
+                        physics: const NeverScrollableScrollPhysics(),
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 12,
-                        childAspectRatio:
-                        width >= 650 ? 1.45 : 1.3,
+                        childAspectRatio: cardRatio,
                         children: const [
                           DashboardStatCard(
                             icon: Icons.local_shipping_outlined,
@@ -191,63 +232,46 @@ class _DashboardViewState extends State<DashboardView> {
 
                   SizedBox(height: sectionSpacing),
 
-                  // Device Connection Status
                   _buildDeviceConnectionCard(),
-
-                  SizedBox(height: sectionSpacing),
-
-                  // Live Tracking
-                  // LiveTrackingCard(
-                  //   onTap: () {
-                  //     _navigateToPage('Live Tracking');
-                  //   },
-                  // ),
 
                   SizedBox(height: sectionSpacing * 0.8),
 
-                  // GNSS Signal Health
                   const SignalHealthCard(),
 
                   SizedBox(height: sectionSpacing * 0.8),
 
-                  // Journey Progress
                   const JourneyProgressCard(),
 
                   SizedBox(height: sectionSpacing * 0.8),
 
-                  // Security Alert
                   SpoofingAlertCard(
-                    onTap: () {
-                      _openDrawerPage('Security Alerts');
-                    },
+                    onTap: () => _openDrawerPage('Security Alerts'),
                   ),
 
                   SizedBox(height: sectionSpacing),
 
-                  // Quick Access: Reports
                   _buildQuickAccessSection(
                     title: 'Reports',
                     subtitle: 'Report and review technical issues',
                     icon: Icons.report_outlined,
                     items: const [
                       _QuickAccessItemData(
-                        title: 'Incident Reports',
-                        subtitle: 'Report hardware or journey problems',
-                        icon: Icons.warning_amber_outlined,
-                        destination: 'Incident Reports',
+                        title: 'GNSS Dataset Collection',
+                        subtitle: 'Collect phone GNSS research data',
+                        icon: Icons.sensors_rounded,
+                        destination: 'GNSS Dataset Collection',
                       ),
                       _QuickAccessItemData(
-                        title: 'Security Alerts',
-                        subtitle: 'Review GNSS security alerts',
-                        icon: Icons.shield_outlined,
-                        destination: 'Security Alerts',
+                        title: 'GNSS Anomaly Replay',
+                        subtitle: 'Review recorded GNSS anomaly analysis',
+                        icon: Icons.radar_rounded,
+                        destination: 'GNSS Anomaly Replay',
                       ),
                     ],
                   ),
 
                   SizedBox(height: sectionSpacing),
 
-                  // Quick Access: Journey History
                   _buildQuickAccessSection(
                     title: 'Journey History',
                     subtitle: 'Review your previous journeys',
@@ -270,11 +294,8 @@ class _DashboardViewState extends State<DashboardView> {
 
                   SizedBox(height: sectionSpacing),
 
-                  // Recent Activity
                   RecentActivityCard(
-                    onSeeAll: () {
-                      _selectBottomTab(2); // History bottom navigation index
-                    },
+                    onSeeAll: () => _selectBottomTab(2),
                   ),
 
                   const SizedBox(height: 15),
@@ -301,10 +322,7 @@ class _DashboardViewState extends State<DashboardView> {
         children: [
           const Row(
             children: [
-              Icon(
-                Icons.usb_rounded,
-                color: AppColors.primaryLight,
-              ),
+              Icon(Icons.usb_rounded, color: AppColors.primaryLight),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -318,36 +336,28 @@ class _DashboardViewState extends State<DashboardView> {
               ),
             ],
           ),
-
           const SizedBox(height: 16),
-
           _buildStatusRow(
             icon: Icons.radio,
             title: 'RTL-SDR Blog V4',
             status: 'Disconnected',
             statusColor: AppColors.error,
           ),
-
           const Divider(color: AppColors.border, height: 22),
-
           _buildStatusRow(
             icon: Icons.sensors,
             title: 'GNSS Signal Collection',
             status: 'Inactive',
             statusColor: AppColors.muted,
           ),
-
           const Divider(color: AppColors.border, height: 22),
-
           _buildStatusRow(
             icon: Icons.wifi,
             title: 'Internet Connection',
             status: 'Connected',
             statusColor: AppColors.success,
           ),
-
           const Divider(color: AppColors.border, height: 22),
-
           _buildStatusRow(
             icon: Icons.sync,
             title: 'Data Synchronization',
@@ -367,11 +377,7 @@ class _DashboardViewState extends State<DashboardView> {
   }) {
     return Row(
       children: [
-        Icon(
-          icon,
-          color: AppColors.muted,
-          size: 20,
-        ),
+        Icon(icon, color: AppColors.muted, size: 20),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -443,9 +449,7 @@ class _DashboardViewState extends State<DashboardView> {
               ),
             ],
           ),
-
           const SizedBox(height: 12),
-
           ...items.map(
                 (item) => ListTile(
               contentPadding: EdgeInsets.zero,
@@ -472,9 +476,7 @@ class _DashboardViewState extends State<DashboardView> {
                 size: 16,
                 color: AppColors.muted,
               ),
-                  onTap: () {
-                    _navigateToPage(item.destination);
-                  },
+              onTap: () => _navigateToPage(item.destination),
             ),
           ),
         ],
@@ -520,15 +522,9 @@ class _DashboardViewState extends State<DashboardView> {
       case 0:
         return _buildHomeDashboard(screenWidth);
       case 1:
-        return _buildPlaceholderScreen(
-          'Journeys',
-          Icons.route_outlined,
-        );
+        return _buildPlaceholderScreen('Journeys', Icons.route_outlined);
       case 2:
-        return _buildPlaceholderScreen(
-          'Journey History',
-          Icons.history,
-        );
+        return _buildPlaceholderScreen('Journey History', Icons.history);
       case 3:
         return _buildPlaceholderScreen(
           'Profile & Settings',
@@ -543,14 +539,11 @@ class _DashboardViewState extends State<DashboardView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-
-      // Drawer
       drawer: Drawer(
         backgroundColor: AppColors.surface,
         child: SafeArea(
           child: Column(
             children: [
-              // Drawer header
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -588,7 +581,6 @@ class _DashboardViewState extends State<DashboardView> {
                   ],
                 ),
               ),
-
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -628,9 +620,23 @@ class _DashboardViewState extends State<DashboardView> {
                       title: 'Profile & Settings',
                       onTap: () => _openDrawerPage('Profile & Settings'),
                     ),
-
+                    _drawerItem(
+                      icon: Icons.sensors_rounded,
+                      title: 'GNSS Dataset Collection',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _navigateToPage('GNSS Dataset Collection');
+                      },
+                    ),
+                    _drawerItem(
+                      icon: Icons.radar_rounded,
+                      title: 'GNSS Anomaly Replay',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _navigateToPage('GNSS Anomaly Replay');
+                      },
+                    ),
                     const Divider(color: AppColors.border),
-
                     _drawerItem(
                       icon: Icons.logout,
                       title: 'Logout',
@@ -647,8 +653,6 @@ class _DashboardViewState extends State<DashboardView> {
           ),
         ),
       ),
-
-      // App bar
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         foregroundColor: AppColors.text,
@@ -691,10 +695,7 @@ class _DashboardViewState extends State<DashboardView> {
                 value: 'logout',
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.logout,
-                      color: AppColors.error,
-                    ),
+                    Icon(Icons.logout, color: AppColors.error),
                     SizedBox(width: 10),
                     Text(
                       'Logout',
@@ -726,15 +727,11 @@ class _DashboardViewState extends State<DashboardView> {
           ),
         ],
       ),
-
-      // Main screen
       body: LayoutBuilder(
         builder: (context, constraints) {
           return _getSelectedScreen(constraints.maxWidth);
         },
       ),
-
-      // Bottom Navigation
       bottomNavigationBar: NavigationBar(
         backgroundColor: AppColors.surface,
         indicatorColor: AppColors.primary.withValues(alpha: 0.18),
@@ -774,10 +771,7 @@ class _DashboardViewState extends State<DashboardView> {
     Color iconColor = AppColors.muted,
   }) {
     return ListTile(
-      leading: Icon(
-        icon,
-        color: iconColor,
-      ),
+      leading: Icon(icon, color: iconColor),
       title: Text(
         title,
         style: const TextStyle(

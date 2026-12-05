@@ -1,15 +1,18 @@
-
+﻿
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-
+import '../../gnss_analysis/models/gnss_live_request.dart';
+import '../../gnss_analysis/viewmodels/gnss_analysis_viewmodel.dart';
 import '../widgets/camera_follow_button.dart';
 import '../widgets/petrol_pump_marker_layer.dart';
 import '../widgets/map_status_panel.dart';
 import '../widgets/selected_pump_card.dart';
 import '../widgets/map_attribution.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../dataset_collection/viewmodels/gnss_measurement_viewmodel.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' hide Position;
 import 'dart:async';
@@ -22,18 +25,22 @@ import '../../../core/services/location_service.dart';
 import '../widgets/location_tracking_button.dart';
 import '../widgets/tracking_status_panel.dart';
 import '../../../core/services/route_service.dart';
-class OfflineMapView extends StatefulWidget {
+class OfflineMapView extends ConsumerStatefulWidget {
   const OfflineMapView({super.key});
 
   @override
-  State<OfflineMapView> createState() => _OfflineMapViewState();
+  ConsumerState<OfflineMapView> createState() => _OfflineMapViewState();
 }
 
-class _OfflineMapViewState extends State<OfflineMapView> {
+class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   final OfflineGlyphServer _glyphServer = OfflineGlyphServer();
   late final PetrolPumpController _petrolPumpController;
   late final Future<(File, String)> _mapResources;
   bool _isTracking = false;
+  bool _ownsGnssMonitoring = false;
+  String? _liveGnssSessionId;
+  DateTime? _lastSubmittedGnssTimestamp;
+  bool _isSubmittingLiveGnssRecord = false;
   bool _isCameraFollowing = true;
   double? _remainingRouteDistanceMeters;
   MapController? _mapController;
@@ -266,8 +273,128 @@ class _OfflineMapViewState extends State<OfflineMapView> {
     );
   }
 
+
+
+
+  Future<void> _submitLiveGnssRecord(
+      GnssMeasurementState gnssState,
+      ) async {
+    if (!_isTracking ||
+        _liveGnssSessionId == null ||
+        _isSubmittingLiveGnssRecord) {
+      return;
+    }
+
+    final location = gnssState.latestLocation;
+
+    debugPrint('[LIVE GNSS] Submission method called');
+    debugPrint('[LIVE GNSS] Tracking: $_isTracking');
+    debugPrint('[LIVE GNSS] Session exists: ${_liveGnssSessionId != null}');
+    debugPrint('[LIVE GNSS] Location available: ${location != null}');
+
+    if (location != null) {
+      debugPrint(
+        '[LIVE GNSS] satellite_count: ${location['satellite_count']}',
+      );
+      debugPrint(
+        '[LIVE GNSS] horizontal_accuracy_m: ${location['horizontal_accuracy_m']}',
+      );
+      debugPrint(
+        '[LIVE GNSS] speed_accuracy_mps: ${location['speed_accuracy_mps']}',
+      );
+    }
+
+
+
+    if (location == null) return;
+
+    final latitude = location['latitude'];
+    final longitude = location['longitude'];
+    final satelliteCount = location['satellite_count'];
+    final horizontalAccuracy = location['horizontal_accuracy_m'];
+    final speedAccuracy = location['speed_accuracy_mps'];
+    final timestampMs = location['timestamp_ms'];
+
+    if (latitude is! num ||
+        longitude is! num ||
+        satelliteCount is! num ||
+        horizontalAccuracy is! num ||
+        speedAccuracy is! num ||
+        timestampMs is! num) {
+      return;
+    }
+
+    final timestamp = DateTime.fromMillisecondsSinceEpoch(
+      timestampMs.toInt(),
+      isUtc: true,
+    );
+
+    final now = DateTime.now().toUtc();
+    final age = now.difference(timestamp);
+
+    if (age.inSeconds.abs() > 15) return;
+
+    if (satelliteCount < 1 ||
+        satelliteCount > 100 ||
+        !latitude.isFinite ||
+        !longitude.isFinite ||
+        !horizontalAccuracy.isFinite ||
+        !speedAccuracy.isFinite ||
+        horizontalAccuracy < 0 ||
+        speedAccuracy < 0 ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180) {
+      return;
+    }
+
+    if (_lastSubmittedGnssTimestamp != null &&
+        !timestamp.isAfter(_lastSubmittedGnssTimestamp!)) {
+      return;
+    }
+
+    final request = GnssLiveRequest(
+      sessionId: _liveGnssSessionId!,
+      timestamp: timestamp,
+      fixType: null,
+      satelliteCount: satelliteCount.toInt(),
+      horizontalAccuracyM: horizontalAccuracy.toDouble(),
+      speedAccuracyMps: speedAccuracy.toDouble(),
+      latitude: latitude.toDouble(),
+      longitude: longitude.toDouble(),
+    );
+
+    _isSubmittingLiveGnssRecord = true;
+    _lastSubmittedGnssTimestamp = timestamp;
+
+    try {
+      await ref
+          .read(gnssAnalysisViewModelProvider.notifier)
+          .analyzeLive(request);
+    } finally {
+      _isSubmittingLiveGnssRecord = false;
+    }
+  }
+
+
+
   void _startLocationTracking() {
     _positionStreamSubscription?.cancel();
+
+
+    _liveGnssSessionId =
+    'cargo-${DateTime.now().microsecondsSinceEpoch}-'
+        '${math.Random.secure().nextInt(1 << 32)}';
+
+    _lastSubmittedGnssTimestamp = null;
+
+
+    final gnssState = ref.read(gnssMeasurementViewModelProvider);
+    if (!gnssState.isListening) {
+      ref.read(gnssMeasurementViewModelProvider.notifier).startListening();
+      _ownsGnssMonitoring = true;
+    }
 
     setState(() {
       _isTracking = true;
@@ -328,7 +455,13 @@ class _OfflineMapViewState extends State<OfflineMapView> {
 
   void _stopLocationTracking() {
     _positionStreamSubscription?.cancel();
+    if (_ownsGnssMonitoring) {
+      unawaited(ref.read(gnssMeasurementViewModelProvider.notifier).stopListening());
+      _ownsGnssMonitoring = false;
+    }
     _positionStreamSubscription = null;
+    _liveGnssSessionId = null;
+    _lastSubmittedGnssTimestamp = null;
 
     if (!mounted) return;
 
@@ -481,7 +614,7 @@ class _OfflineMapViewState extends State<OfflineMapView> {
           'url': pmtilesUrl,
           'minzoom': 0,
           'maxzoom': 14,
-          'attribution': '© OpenStreetMap contributors',
+          'attribution': 'Â© OpenStreetMap contributors',
         },
       },
 
@@ -679,11 +812,34 @@ class _OfflineMapViewState extends State<OfflineMapView> {
     _petrolPumpController.removeListener(_onPetrolPumpsChanged);
     _petrolPumpController.dispose();
     _positionStreamSubscription?.cancel();
+    if (_ownsGnssMonitoring) {
+      unawaited(ref.read(gnssMeasurementViewModelProvider.notifier).stopListening());
+      _ownsGnssMonitoring = false;
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final gnssState = ref.watch(gnssMeasurementViewModelProvider);
+
+    ref.listen<GnssMeasurementState>(
+      gnssMeasurementViewModelProvider,
+          (previous, next) {
+        if (!_isTracking) return;
+
+        final previousTimestamp = previous?.nativeLocationUpdatedAt;
+        final nextTimestamp = next.nativeLocationUpdatedAt;
+
+        if (nextTimestamp == null ||
+            nextTimestamp == previousTimestamp) {
+          return;
+        }
+
+        unawaited(_submitLiveGnssRecord(next));
+      },
+    );
+
     return Scaffold(
       backgroundColor: const Color(0xFF080E1D),
       appBar: AppBar(
@@ -791,6 +947,12 @@ class _OfflineMapViewState extends State<OfflineMapView> {
                 isTracking: _isTracking,
                 accuracy: _gpsAccuracy,
                 lastUpdate: _lastLocationUpdate,
+                gnssListening: gnssState.isListening,
+                gnssLastUpdated: gnssState.lastUpdated,
+                measurements: gnssState.measurements,
+                measurementCountHistory: gnssState.measurementCountHistory,
+                clock: gnssState.clock,
+                gnssError: gnssState.errorMessage,
               ),
 
               if (_activeRoute != null &&
@@ -915,12 +1077,7 @@ class _OfflineMapViewState extends State<OfflineMapView> {
               ),
 
 
-              MapStatusPanel(
-                pumpCount: _petrolPumpController.pumps.length,
-                isOnline: _petrolPumpController.isOnline,
-                isLoading: _petrolPumpController.isLoading,
-                error: _petrolPumpController.error,
-              ),
+
 
               if (_selectedPump != null)
                 SelectedPumpCard(
@@ -940,3 +1097,4 @@ class _OfflineMapViewState extends State<OfflineMapView> {
     );
   }
 }
+

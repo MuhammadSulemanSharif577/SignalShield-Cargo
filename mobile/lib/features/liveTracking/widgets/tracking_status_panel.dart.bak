@@ -1,0 +1,196 @@
+﻿import 'package:flutter/material.dart';
+import '../../dataset_collection/models/gnss_measurement.dart';
+
+class TrackingStatusPanel extends StatelessWidget {
+  final bool isTracking;
+  final double? accuracy;
+  final DateTime? lastUpdate;
+  final bool gnssListening;
+  final List<GnssMeasurement> measurements;
+  final Map<String, dynamic> clock;
+  final String? gnssError;
+
+  const TrackingStatusPanel({
+    super.key,
+    required this.isTracking,
+    this.accuracy,
+    this.lastUpdate,
+    this.gnssListening = false,
+    this.measurements = const [],
+    this.clock = const {},
+    this.gnssError,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final validCn0 = measurements
+        .map((measurement) => measurement.cn0DbHz)
+        .where((value) => value.isFinite)
+        .toList();
+
+    final averageCn0 = validCn0.isEmpty
+        ? null
+        : validCn0.reduce((a, b) => a + b) / validCn0.length;
+
+    final isLowSignal = averageCn0 != null && averageCn0 < 20;
+
+    final discontinuities =
+        clock['hardware_clock_discontinuity_count'];
+
+    final statusColor = isTracking
+        ? const Color(0xFF22C55E)
+        : const Color(0xFF8D9AB3);
+
+    final gnssColor = !gnssListening
+        ? const Color(0xFF8D9AB3)
+        : measurements.isEmpty || isLowSignal
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFF22C55E);
+
+    return Positioned(
+      top: 16,
+      left: 16,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 250),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 10,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF151D30),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: const Color(0xFF26344D),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.circle,
+                  size: 10,
+                  color: statusColor,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isTracking
+                      ? 'GPS Tracking Active'
+                      : 'GPS Tracking Stopped',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+            if (isTracking) ...[
+              const SizedBox(height: 7),
+              Text(
+                accuracy == null
+                    ? 'Accuracy: Waiting...'
+                    : 'Accuracy: ${accuracy!.toStringAsFixed(1)} m',
+                style: const TextStyle(
+                  color: Color(0xFF8D9AB3),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                lastUpdate == null
+                    ? 'Last update: Waiting...'
+                    : 'Last update: ${TimeOfDay.fromDateTime(lastUpdate!).format(context)}',
+                style: const TextStyle(
+                  color: Color(0xFF8D9AB3),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Divider(
+                height: 1,
+                color: Color(0xFF26344D),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.sensors,
+                    size: 13,
+                    color: gnssColor,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    gnssListening
+                        ? 'GNSS Monitoring Active'
+                        : 'GNSS Monitoring Stopped',
+                    style: TextStyle(
+                      color: gnssColor,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Observations: ${measurements.length}',
+                style: const TextStyle(
+                  color: Color(0xFF8D9AB3),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                averageCn0 == null
+                    ? 'Average C/N₀: Waiting...'
+                    : 'Average C/N₀: ${averageCn0.toStringAsFixed(1)} dB-Hz',
+                style: const TextStyle(
+                  color: Color(0xFF8D9AB3),
+                  fontSize: 11,
+                ),
+              ),
+              if (isLowSignal) ...[
+                const SizedBox(height: 5),
+                const Text(
+                  'Warning: Low average signal strength',
+                  style: TextStyle(
+                    color: Color(0xFFF59E0B),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              if (discontinuities != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Clock discontinuities: $discontinuities',
+                  style: const TextStyle(
+                    color: Color(0xFF8D9AB3),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              if (gnssError != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  'GNSS error: $gnssError',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFEF4444),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

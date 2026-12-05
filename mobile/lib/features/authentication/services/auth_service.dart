@@ -122,6 +122,56 @@ class AuthService {
     }
   }
 
+  // GENERIC AUTHENTICATED GET REQUEST
+
+  Future<Map<String, dynamic>> getJson(String endpoint) async {
+    try {
+      final response = await _dio.get(endpoint);
+
+      if (response.data is! Map) {
+        throw const AuthApiException(
+          'Unexpected response received from the server.',
+        );
+      }
+
+      return Map<String, dynamic>.from(response.data);
+    } on DioException catch (error) {
+      throw AuthApiException(
+        _getErrorMessage(error),
+        statusCode: error.response?.statusCode,
+      );
+    }
+  }
+
+
+
+  // GENERIC AUTHENTICATED POST REQUEST
+  Future<Map<String, dynamic>> postJson(
+      String endpoint,
+      Map<String, dynamic> requestData,
+      ) async {
+    try {
+      final response = await _dio.post(
+        endpoint,
+        data: requestData,
+      );
+
+      if (response.data is! Map) {
+        throw const AuthApiException(
+          'Unexpected response received from the server.',
+        );
+      }
+
+      return Map<String, dynamic>.from(response.data);
+    } on DioException catch (error) {
+      throw AuthApiException(
+        _getErrorMessage(error),
+        statusCode: error.response?.statusCode,
+      );
+    }
+  }
+
+
   // GET CURRENT AUTHENTICATED USER
 
   Future<Map<String, dynamic>> getCurrentUser() async {

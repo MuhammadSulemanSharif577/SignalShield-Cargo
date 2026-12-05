@@ -1,10 +1,10 @@
+
 import 'package:flutter/material.dart';
 import '../../../app/theme/app_colors.dart';
 
 // --------------------------------------------------
 // DASHBOARD HEADER
 // --------------------------------------------------
-
 
 class DashboardHeader extends StatelessWidget {
   final VoidCallback onLogout;
@@ -16,142 +16,30 @@ class DashboardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'SignalShield Cargo',
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Fleet Overview',
-                style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
+        Text(
+          'SignalShield Cargo',
+          style: TextStyle(
+            color: AppColors.text,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
           ),
         ),
-
-        PopupMenuButton<String>(
-          tooltip: 'Profile options',
-          onSelected: (value) {
-            if (value == 'logout') {
-              _showLogoutConfirmation(context);
-            }
-          },
-          color: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(
-              color: AppColors.border,
-            ),
-          ),
-          itemBuilder: (context) => [
-            PopupMenuItem<String>(
-              value: 'logout',
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.logout,
-                    color: AppColors.error,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'Logout',
-                    style: TextStyle(
-                      color: AppColors.text,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          child: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.surfaceAlt,
-              border: Border.all(
-                color: AppColors.primaryLight,
-                width: 1.2,
-              ),
-            ),
-            child: const Icon(
-              Icons.person_outline,
-              color: AppColors.primaryLight,
-              size: 22,
-            ),
+        SizedBox(height: 4),
+        Text(
+          'Fleet Overview',
+          style: TextStyle(
+            color: AppColors.muted,
+            fontSize: 12,
           ),
         ),
       ],
     );
   }
-
-  void _showLogoutConfirmation(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-          contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          title: const Text(
-            'Logout',
-            style: TextStyle(
-              color: AppColors.text,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: const Text(
-            'Are you sure you want to log out?',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 13,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                onLogout();
-              },
-              child: const Text(
-                'Logout',
-                style: TextStyle(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
 }
+
 // --------------------------------------------------
 // DASHBOARD STATISTIC CARD
 // --------------------------------------------------
@@ -172,39 +60,60 @@ class DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 17,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: iconColor, size: 27),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+
+        return Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: width < 130 ? 6 : 10,
+            vertical: 10,
           ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-            ),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.border),
           ),
-        ],
-      ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.max,
+            children: [
+              Icon(
+                icon,
+                color: iconColor,
+                size: width < 130 ? 22 : 27,
+              ),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: AppColors.text,
+                    fontSize: width < 130 ? 19 : 23,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: width < 130 ? 10 : 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -214,12 +123,12 @@ class DashboardStatCard extends StatelessWidget {
 // --------------------------------------------------
 
 class LiveTrackingCard extends StatelessWidget {
+  final VoidCallback? onTap;
+
   const LiveTrackingCard({
     super.key,
     this.onTap,
   });
-
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -282,8 +191,6 @@ class LiveTrackingCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 15),
-
-          // Illustrative route preview, not a real map.
           Container(
             height: 190,
             width: double.infinity,
@@ -362,6 +269,16 @@ class LiveTrackingCard extends StatelessWidget {
               ),
             ],
           ),
+          if (onTap != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: onTap,
+                child: const Text('Open Tracking'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -410,31 +327,37 @@ class _TrackingInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, color: AppColors.primaryLight, size: 19),
-        const SizedBox(width: 7),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 10,
-              ),
+    return Flexible(
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.primaryLight, size: 19),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 10,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ),
-            Text(
-              value,
-              style: const TextStyle(
-                color: AppColors.text,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -606,7 +529,7 @@ class JourneyProgressCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
+              const Text(
                 'ETA: 2h 15m',
                 style: TextStyle(
                   color: AppColors.primaryLight,
@@ -634,15 +557,24 @@ class JourneyProgressCard extends StatelessWidget {
             children: [
               Text(
                 'Peshawar',
-                style: TextStyle(color: AppColors.text, fontSize: 12),
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 12,
+                ),
               ),
               Text(
                 '65% completed',
-                style: TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 11,
+                ),
               ),
               Text(
                 'Islamabad',
-                style: TextStyle(color: AppColors.text, fontSize: 12),
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),
