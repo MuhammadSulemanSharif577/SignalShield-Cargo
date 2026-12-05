@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import '../../dataset_collection/viewmodels/gnss_raw_collection_viewmodel.dart';
 import '../../gnss_analysis/models/gnss_live_request.dart';
 import '../../gnss_analysis/viewmodels/gnss_analysis_viewmodel.dart';
 import '../widgets/camera_follow_button.dart';
@@ -38,6 +39,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   late final Future<(File, String)> _mapResources;
   bool _isTracking = false;
   bool _ownsGnssMonitoring = false;
+  bool _ownsRawGnssCollection = false;
   String? _liveGnssSessionId;
   DateTime? _lastSubmittedGnssTimestamp;
   bool _isSubmittingLiveGnssRecord = false;
@@ -379,9 +381,10 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
 
 
 
-  void _startLocationTracking() {
-    _positionStreamSubscription?.cancel();
+  Future<void> _startLocationTracking() async {
+    if (_isTracking) return;
 
+    await _positionStreamSubscription?.cancel();
 
     _liveGnssSessionId =
     'cargo-${DateTime.now().microsecondsSinceEpoch}-'
@@ -389,12 +392,48 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
 
     _lastSubmittedGnssTimestamp = null;
 
-
+    // Start existing GNSS monitoring if it is not already active.
     final gnssState = ref.read(gnssMeasurementViewModelProvider);
+
     if (!gnssState.isListening) {
       ref.read(gnssMeasurementViewModelProvider.notifier).startListening();
       _ownsGnssMonitoring = true;
     }
+
+    // Automatically start raw GNSS collection.
+    final rawState = ref.read(gnssRawCollectionViewModelProvider);
+
+    if (!rawState.isCollecting) {
+      await ref
+          .read(gnssRawCollectionViewModelProvider.notifier)
+          .startCollection();
+
+      final updatedState = ref.read(gnssRawCollectionViewModelProvider);
+
+      if (updatedState.isCollecting) {
+        _ownsRawGnssCollection = true;
+        debugPrint(
+          'RAW GNSS COLLECTION STARTED: ${updatedState.sessionId}',
+        );
+      } else {
+        debugPrint(
+          'RAW GNSS COLLECTION FAILED: ${updatedState.errorMessage}',
+        );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Raw GNSS collection failed: '
+                    '${updatedState.errorMessage ?? "Unknown error"}',
+              ),
+            ),
+          );
+        }
+      }
+    }
+
+    if (!mounted) return;
 
     setState(() {
       _isTracking = true;
@@ -453,13 +492,29 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
         );
   }
 
-  void _stopLocationTracking() {
-    _positionStreamSubscription?.cancel();
+  Future<void> _stopLocationTracking() async {
+    await _positionStreamSubscription?.cancel();
+    _positionStreamSubscription = null;
+
+    // Stop raw collection only if this map started it.
+    if (_ownsRawGnssCollection) {
+      await ref
+          .read(gnssRawCollectionViewModelProvider.notifier)
+          .stopCollection();
+
+      _ownsRawGnssCollection = false;
+
+      debugPrint('RAW GNSS COLLECTION STOPPED');
+    }
+
     if (_ownsGnssMonitoring) {
-      unawaited(ref.read(gnssMeasurementViewModelProvider.notifier).stopListening());
+      await ref
+          .read(gnssMeasurementViewModelProvider.notifier)
+          .stopListening();
+
       _ownsGnssMonitoring = false;
     }
-    _positionStreamSubscription = null;
+
     _liveGnssSessionId = null;
     _lastSubmittedGnssTimestamp = null;
 
@@ -471,7 +526,9 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Location tracking stopped.'),
+        content: Text(
+          'Location tracking and automatic GNSS collection stopped.',
+        ),
       ),
     );
   }
@@ -546,7 +603,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
         _isGettingLocation = false;
       });
 
-      _startLocationTracking();
+      await _startLocationTracking();
 
       debugPrint('MAP CONTROLLER: $_mapController');
 
@@ -816,12 +873,24 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
       unawaited(ref.read(gnssMeasurementViewModelProvider.notifier).stopListening());
       _ownsGnssMonitoring = false;
     }
+
+    if (_ownsRawGnssCollection) {
+      unawaited(
+        ref
+            .read(gnssRawCollectionViewModelProvider.notifier)
+            .stopCollection(),
+      );
+
+      _ownsRawGnssCollection = false;
+    }
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final gnssState = ref.watch(gnssMeasurementViewModelProvider);
+    final rawGnssState = ref.watch(gnssRawCollectionViewModelProvider);
 
     ref.listen<GnssMeasurementState>(
       gnssMeasurementViewModelProvider,
@@ -942,7 +1011,6 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
 
               ),
 
-
               TrackingStatusPanel(
                 isTracking: _isTracking,
                 accuracy: _gpsAccuracy,
@@ -953,6 +1021,14 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
                 measurementCountHistory: gnssState.measurementCountHistory,
                 clock: gnssState.clock,
                 gnssError: gnssState.errorMessage,
+
+                rawCollectionActive: rawGnssState.isCollecting,
+                rawSavedEpochs: rawGnssState.savedEpochs,
+                rawSavedMeasurements: rawGnssState.savedMeasurements,
+                rawSessionId: rawGnssState.sessionId,
+                rawCollectionError: rawGnssState.errorMessage,
+                rawUploadActive: rawGnssState.isUploading,
+                rawUploadError: rawGnssState.uploadErrorMessage,
               ),
 
               if (_activeRoute != null &&
@@ -1068,7 +1144,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
                   isGettingLocation: _isGettingLocation,
                   onPressed: () {
                     if (_isTracking) {
-                      _stopLocationTracking();
+                      unawaited(_stopLocationTracking());
                     } else {
                       _getCurrentLocation();
                     }

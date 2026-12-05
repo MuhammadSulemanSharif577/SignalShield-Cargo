@@ -2,6 +2,15 @@
 import '../../dataset_collection/models/gnss_measurement.dart';
 
 class TrackingStatusPanel extends StatefulWidget {
+
+
+  final bool rawCollectionActive;
+  final int rawSavedEpochs;
+  final int rawSavedMeasurements;
+  final String? rawSessionId;
+  final String? rawCollectionError;
+  final bool rawUploadActive;
+  final String? rawUploadError;
   final bool isTracking;
   final double? accuracy;
   final DateTime? lastUpdate;
@@ -15,6 +24,13 @@ class TrackingStatusPanel extends StatefulWidget {
   const TrackingStatusPanel({
     super.key,
     required this.isTracking,
+    this.rawCollectionActive = false,
+    this.rawSavedEpochs = 0,
+    this.rawSavedMeasurements = 0,
+    this.rawSessionId,
+    this.rawCollectionError,
+    this.rawUploadActive = false,
+    this.rawUploadError,
     this.accuracy,
     this.lastUpdate,
     this.gnssLastUpdated,
@@ -34,6 +50,13 @@ class TrackingStatusPanel extends StatefulWidget {
 class _TrackingStatusPanelState extends State<TrackingStatusPanel> {
   bool _isExpanded = false;
 
+  bool get rawUploadActive => widget.rawUploadActive;
+  String? get rawUploadError => widget.rawUploadError;
+  bool get rawCollectionActive => widget.rawCollectionActive;
+  int get rawSavedEpochs => widget.rawSavedEpochs;
+  int get rawSavedMeasurements => widget.rawSavedMeasurements;
+  String? get rawSessionId => widget.rawSessionId;
+  String? get rawCollectionError => widget.rawCollectionError;
   bool get isTracking => widget.isTracking;
   double? get accuracy => widget.accuracy;
   DateTime? get lastUpdate => widget.lastUpdate;
@@ -345,6 +368,140 @@ class _TrackingStatusPanelState extends State<TrackingStatusPanel> {
 
                 style: const TextStyle(color: Color(0xFF8D9AB3), fontSize: 11),
               ),
+
+              const SizedBox(height: 10),
+              const Divider(
+                height: 1,
+                color: Color(0xFF26344D),
+              ),
+              const SizedBox(height: 8),
+
+              const Text(
+                'RAW GNSS DATA COLLECTION',
+                style: TextStyle(
+                  color: Color(0xFF38BDF8),
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 7),
+
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 10,
+                    color: rawCollectionActive
+                        ? const Color(0xFF22C55E)
+                        : const Color(0xFF8D9AB3),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    rawCollectionActive ? 'Saving Raw GNSS Data' : 'Collection Stopped',
+                    style: TextStyle(
+                      color: rawCollectionActive
+                          ? const Color(0xFF22C55E)
+                          : const Color(0xFF8D9AB3),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 6),
+
+              Text(
+                'Saved epochs: $rawSavedEpochs',
+                style: const TextStyle(
+                  color: Color(0xFF8D9AB3),
+                  fontSize: 11,
+                ),
+              ),
+
+              const SizedBox(height: 4),
+
+              Text(
+                'Saved satellite measurements: $rawSavedMeasurements',
+                style: const TextStyle(
+                  color: Color(0xFF8D9AB3),
+                  fontSize: 11,
+                ),
+              ),
+
+              if (rawSessionId != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Session: ${rawSessionId!.length > 12 ? rawSessionId!.substring(0, 12) : rawSessionId}',
+                  style: const TextStyle(
+                    color: Color(0xFF8D9AB3),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+
+              if (rawCollectionError != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  'Collection error: $rawCollectionError',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFEF4444),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+
+
+              const SizedBox(height: 8),
+
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.cloud_upload,
+                    size: 13,
+                    color: rawUploadError != null
+                        ? const Color(0xFFEF4444)
+                        : rawUploadActive
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFF8D9AB3),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    rawUploadError != null
+                        ? 'Backend Upload Failed'
+                        : rawUploadActive
+                        ? 'Uploading to Server'
+                        : 'Upload Idle',
+                    style: TextStyle(
+                      color: rawUploadError != null
+                          ? const Color(0xFFEF4444)
+                          : rawUploadActive
+                          ? const Color(0xFFF59E0B)
+                          : const Color(0xFF8D9AB3),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+
+              if (rawUploadError != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Upload error: $rawUploadError',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFEF4444),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 4),
               Text(

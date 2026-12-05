@@ -10,4 +10,5 @@ class ApiConfig {
   static const String logoutEndpoint = '/auth/logout';
   static const String gnssDemoReplayEndpoint = '/gnss/demo/replay';
   static const String gnssLiveAnalysisEndpoint = '/gnss/analyze/live';
+  static const String gnssRawBatchUploadEndpoint = '/gnss/raw/batches';
 }

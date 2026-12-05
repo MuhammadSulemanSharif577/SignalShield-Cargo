@@ -80,16 +80,21 @@ class GnssMeasurement {
 class GnssMeasurementEvent {
   final String eventType;
 
+  // Monotonic Android timestamp shared by measurement and location events.
+  final int? elapsedRealtimeNanos;
+
   final Map<String, dynamic> clock;
   final List<GnssMeasurement> measurements;
 
   final int? satelliteCount;
   final int? visibleSatelliteCount;
 
+  // Contains the location fields for location events.
   final Map<String, dynamic>? location;
 
   const GnssMeasurementEvent({
     this.eventType = 'measurements',
+    this.elapsedRealtimeNanos,
     required this.clock,
     required this.measurements,
     this.satelliteCount,
@@ -102,7 +107,11 @@ class GnssMeasurementEvent {
   factory GnssMeasurementEvent.fromMap(
       Map<String, dynamic> map,
       ) {
-    final eventType = map['event_type'] as String? ?? 'measurements';
+    final eventType =
+        map['event_type'] as String? ?? 'measurements';
+
+    final elapsedRealtimeNanos =
+    (map['elapsed_realtime_nanos'] as num?)?.toInt();
 
     if (eventType == 'status') {
       return GnssMeasurementEvent(
@@ -117,7 +126,8 @@ class GnssMeasurementEvent {
         eventType: 'satellite_status',
         clock: const {},
         measurements: const [],
-        satelliteCount: (map['satellite_count'] as num?)?.toInt(),
+        satelliteCount:
+        (map['satellite_count'] as num?)?.toInt(),
         visibleSatelliteCount:
         (map['visible_satellite_count'] as num?)?.toInt(),
       );
@@ -126,9 +136,11 @@ class GnssMeasurementEvent {
     if (eventType == 'location') {
       return GnssMeasurementEvent(
         eventType: 'location',
+        elapsedRealtimeNanos: elapsedRealtimeNanos,
         clock: const {},
         measurements: const [],
-        satelliteCount: (map['satellite_count'] as num?)?.toInt(),
+        satelliteCount:
+        (map['satellite_count'] as num?)?.toInt(),
         location: Map<String, dynamic>.from(map),
       );
     }
@@ -138,6 +150,7 @@ class GnssMeasurementEvent {
 
     return GnssMeasurementEvent(
       eventType: 'measurements',
+      elapsedRealtimeNanos: elapsedRealtimeNanos,
       clock: Map<String, dynamic>.from(
         map['clock'] as Map? ?? {},
       ),

@@ -1,4 +1,4 @@
-"""Register all persistence models with the shared SQLAlchemy metadata."""
+﻿"""Register all persistence models with the shared SQLAlchemy metadata."""
 
 from app.infrastructure.database.models.user_model import UserModel
 from app.infrastructure.database.models.access_model import (
@@ -10,9 +10,15 @@ from app.infrastructure.database.models.fleet_model import (
 from app.infrastructure.database.models.dashboard_model import (
     ActivityModel, DeviceIssueModel, RecordingModel, ShipmentModel,
 )
+from app.infrastructure.database.models.gnss_raw_model import (
+    GnssRawSessionModel,
+    GnssRawEpochModel,
+    GnssRawMeasurementModel,
+)
 
 __all__ = [
     "UserModel", "RoleModel", "SessionModel", "user_roles",
     "DriverModel", "DriverRecordModel", "JourneyModel", "VehicleModel",
     "ActivityModel", "DeviceIssueModel", "RecordingModel", "ShipmentModel",
+    "GnssRawSessionModel", "GnssRawEpochModel", "GnssRawMeasurementModel",
 ]

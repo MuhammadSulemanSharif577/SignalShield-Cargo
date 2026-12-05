@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 
 import androidx.core.app.ActivityCompat
@@ -70,25 +71,35 @@ class MainActivity : FlutterActivity() {
     private val locationListener = object : LocationListener {
 
         override fun onLocationChanged(location: Location) {
+
+            // Monotonic timestamp belonging to this actual location fix.
+            val locationElapsedRealtimeNanos =
+                location.elapsedRealtimeNanos
+
             val locationData = mapOf(
                 "event_type" to "location",
+
                 "latitude" to location.latitude,
                 "longitude" to location.longitude,
+
                 "altitude" to if (location.hasAltitude()) {
                     location.altitude
                 } else {
                     null
                 },
+
                 "horizontal_accuracy_m" to if (location.hasAccuracy()) {
                     location.accuracy.toDouble()
                 } else {
                     null
                 },
+
                 "speed_mps" to if (location.hasSpeed()) {
                     location.speed.toDouble()
                 } else {
                     null
                 },
+
                 "speed_accuracy_mps" to if (
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                     location.hasSpeedAccuracy()
@@ -97,9 +108,16 @@ class MainActivity : FlutterActivity() {
                 } else {
                     null
                 },
+
                 "has_altitude" to location.hasAltitude(),
+
                 "satellite_count" to satelliteCountUsedInFix,
-                "timestamp_ms" to location.time
+
+                // Existing wall-clock timestamp.
+                "timestamp_ms" to location.time,
+
+                // New monotonic timestamp for matching measurement epochs.
+                "elapsed_realtime_nanos" to locationElapsedRealtimeNanos
             )
 
             Log.d(
@@ -137,6 +155,11 @@ class MainActivity : FlutterActivity() {
                 event: GnssMeasurementsEvent
             ) {
 
+                // Capture the monotonic timestamp when this measurement
+                // callback is received.
+                val eventElapsedRealtimeNanos =
+                    SystemClock.elapsedRealtimeNanos()
+
                 Log.d(
                     TAG,
                     "MEASUREMENTS RECEIVED: ${event.measurements.size}"
@@ -152,7 +175,6 @@ class MainActivity : FlutterActivity() {
                 // Process every satellite measurement exactly once.
                 val measurements = event.measurements.map { measurement ->
 
-                    // Diagnostic logging for ALL satellites.
                     Log.d(
                         TAG,
                         """
@@ -189,7 +211,6 @@ class MainActivity : FlutterActivity() {
                         """.trimIndent()
                     )
 
-                    // Convert the Android measurement into Flutter-compatible data.
                     mapOf(
                         "svid" to measurement.svid,
 
@@ -277,10 +298,17 @@ class MainActivity : FlutterActivity() {
                             clock.hardwareClockDiscontinuityCount
                 )
 
-                // Complete event sent to Flutter.
+                // Complete raw measurement event sent to Flutter.
                 val result = mapOf(
+                    "event_type" to "measurements",
+
+                    "elapsed_realtime_nanos" to
+                            eventElapsedRealtimeNanos,
+
                     "clock" to clockData,
+
                     "measurement_count" to measurements.size,
+
                     "measurements" to measurements
                 )
 
@@ -324,7 +352,6 @@ class MainActivity : FlutterActivity() {
                     events: EventChannel.EventSink
                 ) {
                     eventSink = events
-
                     startGnssMeasurements()
                 }
 
@@ -402,7 +429,6 @@ class MainActivity : FlutterActivity() {
                 )
                 return
             }
-
 
             val statusRegistered =
                 manager.registerGnssStatusCallback(
@@ -490,7 +516,6 @@ class MainActivity : FlutterActivity() {
 
                 Log.d(TAG, "GNSS CALLBACK UNREGISTERED")
             }
-
 
             if (isGnssStatusRegistered) {
                 locationManager?.unregisterGnssStatusCallback(
