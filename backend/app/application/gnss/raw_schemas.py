@@ -107,6 +107,7 @@ class GnssRawEpochInput(APIModel):
 
 class GnssRawBatchRequest(APIModel):
     session_id: str = Field(min_length=1, max_length=128)
+    journey_id: str | None = Field(default=None, min_length=1, max_length=64)
     session_start_time: datetime
 
     epochs: list[GnssRawEpochInput] = Field(

@@ -20,6 +20,7 @@ class TrackingStatusPanel extends StatefulWidget {
   final List<int> measurementCountHistory;
   final Map<String, dynamic> clock;
   final String? gnssError;
+  final String? fleetTrackingStatus;
 
   const TrackingStatusPanel({
     super.key,
@@ -39,6 +40,7 @@ class TrackingStatusPanel extends StatefulWidget {
     this.measurementCountHistory = const [],
     this.clock = const {},
     this.gnssError,
+    this.fleetTrackingStatus,
   });
 
 
@@ -289,6 +291,10 @@ class _TrackingStatusPanelState extends State<TrackingStatusPanel> {
                 ],
               ),
             ),
+            if (widget.fleetTrackingStatus case final String status) ...[
+              const SizedBox(height: 6),
+              Text(status, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ],
             if (_isExpanded) ...[
               const SizedBox(height: 10),
               const Divider(
@@ -680,6 +686,5 @@ class _TrackingStatusPanelState extends State<TrackingStatusPanel> {
     );
   }
 }
-
 
 

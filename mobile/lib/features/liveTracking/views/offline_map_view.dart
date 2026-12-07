@@ -8,24 +8,20 @@ import '../../gnss_analysis/models/gnss_live_request.dart';
 import '../../gnss_analysis/viewmodels/gnss_analysis_viewmodel.dart';
 import '../widgets/camera_follow_button.dart';
 import '../widgets/petrol_pump_marker_layer.dart';
-import '../widgets/map_status_panel.dart';
 import '../widgets/selected_pump_card.dart';
-import '../widgets/map_attribution.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../dataset_collection/viewmodels/gnss_measurement_viewmodel.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maplibre/maplibre.dart' hide Position;
-import 'dart:async';
 import '../../../core/services/offline_map_service.dart';
 import '../../../core/services/offline_glyph_server.dart';
-import '../../../core/services/petrol_pump_service.dart';
 import '../../map/controllers/petrol_pump_controller.dart';
 import 'package:geolocator/geolocator.dart';
-import '../../../core/services/location_service.dart';
-import '../widgets/location_tracking_button.dart';
 import '../widgets/tracking_status_panel.dart';
 import '../../../core/services/route_service.dart';
+import '../../../app/routes/route_names.dart';
+import '../journey_sharing_controller.dart';
 class OfflineMapView extends ConsumerStatefulWidget {
   const OfflineMapView({super.key});
 
@@ -39,7 +35,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   late final Future<(File, String)> _mapResources;
   bool _isTracking = false;
   bool _ownsGnssMonitoring = false;
-  bool _ownsRawGnssCollection = false;
+  late final GnssMeasurementViewModel _gnssMonitor;
   String? _liveGnssSessionId;
   DateTime? _lastSubmittedGnssTimestamp;
   bool _isSubmittingLiveGnssRecord = false;
@@ -47,8 +43,6 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   double? _remainingRouteDistanceMeters;
   MapController? _mapController;
   Map<String, dynamic>? _selectedPump;
-  StreamSubscription<Position>? _positionStreamSubscription;
-  final LocationService _locationService = LocationService();
   double? _gpsAccuracy;
   DateTime? _lastLocationUpdate;
 
@@ -57,8 +51,6 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   RouteResult? _activeRoute;
   bool _isCalculatingRoute = false;
   Position? _currentPosition;
-  bool _isGettingLocation = false;
-  String? _locationError;
 
   void _onPetrolPumpTapped(LayerFeatureEvent event) {
     final index = event.index;
@@ -381,11 +373,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
 
 
 
-  Future<void> _startLocationTracking() async {
-    if (_isTracking) return;
-
-    await _positionStreamSubscription?.cancel();
-
+  void _startGnssMonitoring() {
     _liveGnssSessionId =
     'cargo-${DateTime.now().microsecondsSinceEpoch}-'
         '${math.Random.secure().nextInt(1 << 32)}';
@@ -396,151 +384,67 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
     final gnssState = ref.read(gnssMeasurementViewModelProvider);
 
     if (!gnssState.isListening) {
-      ref.read(gnssMeasurementViewModelProvider.notifier).startListening();
+      _gnssMonitor.startListening();
       _ownsGnssMonitoring = true;
     }
 
-    // Automatically start raw GNSS collection.
-    final rawState = ref.read(gnssRawCollectionViewModelProvider);
-
-    if (!rawState.isCollecting) {
-      await ref
-          .read(gnssRawCollectionViewModelProvider.notifier)
-          .startCollection();
-
-      final updatedState = ref.read(gnssRawCollectionViewModelProvider);
-
-      if (updatedState.isCollecting) {
-        _ownsRawGnssCollection = true;
-        debugPrint(
-          'RAW GNSS COLLECTION STARTED: ${updatedState.sessionId}',
-        );
-      } else {
-        debugPrint(
-          'RAW GNSS COLLECTION FAILED: ${updatedState.errorMessage}',
-        );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Raw GNSS collection failed: '
-                    '${updatedState.errorMessage ?? "Unknown error"}',
-              ),
-            ),
-          );
-        }
-      }
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      _isTracking = true;
-    });
-
-    _positionStreamSubscription =
-        _locationService.getPositionStream().listen(
-              (position) async {
-            if (!mounted) return;
-
-            setState(() {
-              _currentPosition = position;
-              _gpsAccuracy = position.accuracy;
-              _lastLocationUpdate = position.timestamp;
-              _locationError = null;
-            });
-
-            if (_activeRoute != null) {
-              final remaining = _calculateRemainingDistance(
-                position,
-                _activeRoute!,
-              );
-
-              setState(() {
-                _remainingRouteDistanceMeters = remaining;
-              });
-            }
-
-            if (_mapController != null && _isCameraFollowing) {
-              await _mapController!.moveCamera(
-                CameraUpdate.position(
-                  center: Geographic(
-                    lon: position.longitude,
-                    lat: position.latitude,
-                  ),
-                  zoom: 15,
-                ),
-              );
-            }
-
-            debugPrint(
-              'LIVE GPS UPDATE: '
-                  '${position.latitude}, ${position.longitude}',
-            );
-          },
-          onError: (error) {
-            if (!mounted) return;
-
-            setState(() {
-              _isTracking = false;
-              _locationError = error.toString();
-            });
-
-            debugPrint('LIVE GPS ERROR: $error');
-          },
-        );
   }
 
-  Future<void> _stopLocationTracking() async {
-    await _positionStreamSubscription?.cancel();
-    _positionStreamSubscription = null;
-
-    // Stop raw collection only if this map started it.
-    if (_ownsRawGnssCollection) {
-      await ref
-          .read(gnssRawCollectionViewModelProvider.notifier)
-          .stopCollection();
-
-      _ownsRawGnssCollection = false;
-
-      debugPrint('RAW GNSS COLLECTION STOPPED');
-    }
-
+  void _stopGnssMonitoring() {
     if (_ownsGnssMonitoring) {
-      await ref
-          .read(gnssMeasurementViewModelProvider.notifier)
-          .stopListening();
+      unawaited(_gnssMonitor.stopListening());
 
       _ownsGnssMonitoring = false;
     }
 
     _liveGnssSessionId = null;
     _lastSubmittedGnssTimestamp = null;
+  }
 
-    if (!mounted) return;
-
+  void _applySharingState(JourneySharingState? previous, JourneySharingState next) {
+    if (!mounted || (previous?.listening == next.listening &&
+        identical(previous?.position, next.position))) {
+      return;
+    }
+    if (_isTracking != next.listening) {
+      if (next.listening) {
+        _startGnssMonitoring();
+      } else {
+        _stopGnssMonitoring();
+      }
+    }
+    final position = next.position;
     setState(() {
-      _isTracking = false;
+      _isTracking = next.listening;
+      _currentPosition = position;
+      _gpsAccuracy = position?.accuracy;
+      _lastLocationUpdate = position?.timestamp;
+      final route = _activeRoute;
+      _remainingRouteDistanceMeters = position != null && route != null
+          ? _calculateRemainingDistance(position, route)
+          : null;
     });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Location tracking and automatic GNSS collection stopped.',
-        ),
-      ),
-    );
+    final map = _mapController;
+    if (map != null && position != null && _isCameraFollowing &&
+        !identical(previous?.position, position)) {
+      unawaited(map.moveCamera(CameraUpdate.position(
+        center: Geographic(lon: position.longitude, lat: position.latitude), zoom: 15,
+      )));
+    }
   }
 
   @override
   void initState() {
     super.initState();
+    _gnssMonitor = ref.read(gnssMeasurementViewModelProvider.notifier);
     _petrolPumpController = PetrolPumpController();
 
     unawaited(_petrolPumpController.initialize());
     _petrolPumpController.addListener(_onPetrolPumpsChanged);
     _mapResources = _loadMapResources();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _applySharingState(null, ref.read(journeySharingProvider));
+    });
   }
 
 
@@ -581,78 +485,6 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   }
 
 
-
-
-  Future<void> _getCurrentLocation() async {
-    setState(() {
-      _isGettingLocation = true;
-      _locationError = null;
-    });
-
-
-
-
-    try {
-      final position =
-      await _locationService.getCurrentLocation();
-
-      if (!mounted) return;
-
-      setState(() {
-        _currentPosition = position;
-        _isGettingLocation = false;
-      });
-
-      await _startLocationTracking();
-
-      debugPrint('MAP CONTROLLER: $_mapController');
-
-      if (_mapController != null) {
-        debugPrint(
-          'MOVING CAMERA TO: '
-              '${position.latitude}, ${position.longitude}',
-        );
-
-        await _mapController!.moveCamera(
-          CameraUpdate.position(
-            center: Geographic(
-              lon: position.longitude,
-              lat: position.latitude,
-            ),
-            zoom: 15,
-          ),
-        );
-
-        debugPrint('CAMERA MOVE COMMAND COMPLETED');
-        final camera = await _mapController!.getCamera();
-        debugPrint('CAMERA AFTER MOVE: $camera');
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Location acquired!\n'
-                'Latitude: ${position.latitude}\n'
-                'Longitude: ${position.longitude}',
-          ),
-          duration: const Duration(seconds: 5),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _isGettingLocation = false;
-        _locationError = e.toString();
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to get location: $e'),
-        ),
-      );
-    }
-  }
 
 
   String _buildMapStyle(String filePath, String glyphUrl) {
@@ -868,21 +700,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
     unawaited(_glyphServer.stop());
     _petrolPumpController.removeListener(_onPetrolPumpsChanged);
     _petrolPumpController.dispose();
-    _positionStreamSubscription?.cancel();
-    if (_ownsGnssMonitoring) {
-      unawaited(ref.read(gnssMeasurementViewModelProvider.notifier).stopListening());
-      _ownsGnssMonitoring = false;
-    }
-
-    if (_ownsRawGnssCollection) {
-      unawaited(
-        ref
-            .read(gnssRawCollectionViewModelProvider.notifier)
-            .stopCollection(),
-      );
-
-      _ownsRawGnssCollection = false;
-    }
+    _stopGnssMonitoring();
 
     super.dispose();
   }
@@ -891,6 +709,8 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   Widget build(BuildContext context) {
     final gnssState = ref.watch(gnssMeasurementViewModelProvider);
     final rawGnssState = ref.watch(gnssRawCollectionViewModelProvider);
+    final sharingMessage = ref.watch(journeySharingProvider.select((state) => state.message));
+    ref.listen(journeySharingProvider, _applySharingState);
 
     ref.listen<GnssMeasurementState>(
       gnssMeasurementViewModelProvider,
@@ -950,6 +770,12 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
               MapLibreMap(
                 onMapCreated: (controller) {
                   _mapController = controller;
+                  final position = _currentPosition;
+                  if (position != null && _isCameraFollowing) {
+                    unawaited(controller.moveCamera(CameraUpdate.position(
+                      center: Geographic(lon: position.longitude, lat: position.latitude), zoom: 15,
+                    )));
+                  }
                 },
                 layers: [
 
@@ -1028,7 +854,8 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
                 rawSessionId: rawGnssState.sessionId,
                 rawCollectionError: rawGnssState.errorMessage,
                 rawUploadActive: rawGnssState.isUploading,
-                rawUploadError: rawGnssState.uploadErrorMessage,
+                 rawUploadError: rawGnssState.uploadErrorMessage,
+                fleetTrackingStatus: sharingMessage ?? 'Start an assigned journey to share your location',
               ),
 
               if (_activeRoute != null &&
@@ -1139,16 +966,10 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
               Positioned(
                 right: 16,
                 bottom: 16,
-                child: LocationTrackingButton(
-                  isTracking: _isTracking,
-                  isGettingLocation: _isGettingLocation,
-                  onPressed: () {
-                    if (_isTracking) {
-                      unawaited(_stopLocationTracking());
-                    } else {
-                      _getCurrentLocation();
-                    }
-                  },
+                child: FilledButton.icon(
+                  onPressed: () => context.go('${RouteNames.dashboard}?tab=journeys'),
+                  icon: const Icon(Icons.route_outlined),
+                  label: const Text('Journeys'),
                 ),
               ),
 
@@ -1173,4 +994,3 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
     );
   }
 }
-

@@ -15,10 +15,12 @@ from app.infrastructure.database.models.gnss_raw_model import (
     GnssRawEpochModel,
     GnssRawMeasurementModel,
 )
+from app.infrastructure.database.models.tracking_model import JourneyLatestLocationModel
 
 __all__ = [
     "UserModel", "RoleModel", "SessionModel", "user_roles",
     "DriverModel", "DriverRecordModel", "JourneyModel", "VehicleModel",
     "ActivityModel", "DeviceIssueModel", "RecordingModel", "ShipmentModel",
     "GnssRawSessionModel", "GnssRawEpochModel", "GnssRawMeasurementModel",
+    "JourneyLatestLocationModel",
 ]

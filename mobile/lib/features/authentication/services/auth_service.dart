@@ -143,6 +143,19 @@ class AuthService {
     }
   }
 
+  Future<List<dynamic>> getJsonList(String endpoint) async {
+    try {
+      final response = await _dio.get(endpoint);
+      final data = response.data;
+      if (data is! List) {
+        throw const AuthApiException('Unexpected list response received.');
+      }
+      return data;
+    } on DioException catch (error) {
+      throw AuthApiException(_getErrorMessage(error), statusCode: error.response?.statusCode);
+    }
+  }
+
 
 
   // GENERIC AUTHENTICATED POST REQUEST

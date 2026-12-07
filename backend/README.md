@@ -60,6 +60,58 @@ Sessions are opaque random bearer tokens, stored only as keyed hashes in the dat
 it invalidates outstanding tokens. Refresh rotates the bearer token and
 loads current role names/permissions. Logout revokes the presented session.
 
+## Journey assignment
+
+The existing `journeys` table backs the dispatcher workflow:
+
+- `GET /api/v1/journeys` and `GET /api/v1/journeys/{id}` require
+  `journeys:view` or `journeys:manage`.
+- `GET /api/v1/journeys/options` lists active drivers and vehicles for managers.
+- `POST /api/v1/journeys` requires `journeys:manage` and creates a `scheduled`
+  journey from `{route, driverId, vehicleId, plannedAt?}`. `plannedAt`, when
+  provided, must have a timezone and does not start the journey automatically.
+- `POST /api/v1/journeys/{id}/status` requires `journeys:manage` and accepts
+  `{action: "start" | "complete" | "cancel"}`. A driver or vehicle cannot
+  start a second ongoing journey. Starting makes a journey available to the
+  assigned Android driver; completing or cancelling it removes it from tracking.
+
+Journey assignments do not modify permanent fleet assignments. If a driver or
+vehicle is already paired in Fleet, the journey must respect that pairing.
+The driver's Android Journeys tab lists their own scheduled/ongoing assignments
+through `GET /api/v1/tracking/me/assignments`. A linked driver can POST
+`{action: "start" | "complete"}` to `/api/v1/tracking/me/assignments/{id}/status`
+for their own journey only. Driver retries of an already-applied action preserve
+the original timestamps. Dispatch retains manual overrides and cancellation.
+
+## Dispatcher live tracking
+
+`GET /api/v1/tracking/drivers` requires `tracking:view` and returns a
+non-cacheable `{generatedAt, drivers}` snapshot. Entries include driver ID/name,
+vehicle ID/registration, `currentJourney`, and `lastLocation`. Only started,
+not-ended `active` or `delayed` journeys have a current journey. Positions from
+any other journey are excluded. Contact and account fields are not returned.
+
+Apply `alembic upgrade head` before using this endpoint. Android looks up its own
+assigned journey with `GET /api/v1/tracking/me/journey` and posts phone fixes to
+`POST /api/v1/tracking/me/locations` as `{journeyId, lat, lng, recordedAt,
+accuracyMeters, speedMps}`. A linked driver account is required. The server
+checks assignment and capture time and returns `{updated: boolean}`. No raw
+satellite measurements are required.
+
+Raw GNSS collectors can also publish a tracking position by sending `journeyId`
+on `POST /api/v1/gnss/raw/batches` from a linked driver account. The server
+validates the journey assignment and binds the raw session
+at first upload. Include the same `journeyId` on every batch for that session;
+existing unbound sessions cannot be repurposed. Without `journeyId` ingestion
+continues as raw-only. Begin a new GNSS session after the assigned journey has
+started.
+
+Only captures timestamped within the current journey's bound session and no
+later than server receipt can advance its latest location. Duplicates and older
+points do not replace newer fixes. Closing the journey hides its position;
+late batches for existing sessions can still be kept as raw data without
+updating live tracking. Historical unbound telemetry is not backfilled.
+
 ## Authorization and fleet rules
 
 - User reads accept `users:view` or `users:manage`; role reads also support user

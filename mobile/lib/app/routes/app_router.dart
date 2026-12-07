@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -45,7 +46,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: RouteNames.dashboard,
-        builder: (context, state) => const DashboardView(),
+        builder: (context, state) => DashboardView(
+          key: ValueKey(state.uri.queryParameters['tab']),
+          openJourneys: state.uri.queryParameters['tab'] == 'journeys',
+        ),
       ),
       GoRoute(
         path: RouteNames.liveTracking,
@@ -73,4 +77,3 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   return router;
 });
-

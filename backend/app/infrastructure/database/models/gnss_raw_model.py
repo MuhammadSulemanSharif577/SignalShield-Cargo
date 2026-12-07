@@ -24,6 +24,8 @@ class GnssRawSessionModel(Base):
     )
 
     session_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    # Keep the original binding even if the journey is later deleted.
+    journey_id: Mapped[str | None] = mapped_column(String(64))
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),

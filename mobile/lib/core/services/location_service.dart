@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 
 class LocationService {
   /// Checks GPS availability and location permissions.
-  Future<void> _checkLocationPermission() async {
+  Future<void> checkLocationPermission() async {
     final serviceEnabled =
     await Geolocator.isLocationServiceEnabled();
 
@@ -34,7 +34,7 @@ class LocationService {
 
   /// Gets the driver's current GPS position.
   Future<Position> getCurrentLocation() async {
-    await _checkLocationPermission();
+    await checkLocationPermission();
 
     return await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
@@ -45,11 +45,11 @@ class LocationService {
 
   /// Continuously receives GPS position updates.
   Stream<Position> getPositionStream() async* {
-    await _checkLocationPermission();
+    await checkLocationPermission();
 
-    const locationSettings = LocationSettings(
+    final locationSettings = AndroidSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 5,
+      intervalDuration: const Duration(seconds: 10),
     );
 
     yield* Geolocator.getPositionStream(

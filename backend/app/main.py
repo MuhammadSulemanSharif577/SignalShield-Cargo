@@ -9,7 +9,9 @@ from app.presentation.access.router import router as access_router
 from app.presentation.authentication.router import router as auth_router
 from app.presentation.dashboard.router import router as dashboard_router
 from app.presentation.fleet.router import router as fleet_router
+from app.presentation.fleet.journey_router import router as journey_router
 from app.presentation.gnss.router import router as gnss_router
+from app.presentation.tracking.router import router as tracking_router
 
 
 def create_app() -> FastAPI:
@@ -19,7 +21,7 @@ def create_app() -> FastAPI:
         version="1.0.0",
     )
     install_error_handlers(application)
-    for router in (auth_router, access_router, fleet_router, dashboard_router, gnss_router):
+    for router in (auth_router, access_router, fleet_router, journey_router, dashboard_router, gnss_router, tracking_router):
         application.include_router(router, prefix=settings.API_PREFIX)
 
     @application.get("/")
@@ -47,4 +49,3 @@ app = CORSMiddleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
-

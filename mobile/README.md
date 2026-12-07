@@ -12,13 +12,13 @@ Login uses email and password; terminal IDs, public signup, email recovery, and
 “remember me” are not supported by the backend. Temporary passwords must be changed
 at first login.
 Sessions are stored securely and checked with `/api/v1/auth/me` when the app starts.
-Expired/revoked sessions require signing in again. The dashboard remains a placeholder.
+Expired/revoked sessions require signing in again.
 
-For a standard Android emulator (the default API address is `10.0.2.2:8000`):
+For a standard Android emulator, use the host alias `10.0.2.2`:
 
 ```sh
 flutter pub get
-flutter run
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
 For a physical phone, use your backend computer's reachable LAN IP, not `localhost`
@@ -33,6 +33,20 @@ changing it. Debug/profile builds allow HTTP for local development; release buil
 should use an HTTPS API URL. Ask the backend owner to apply its existing database
 migrations before testing shared driver accounts. No backend changes are needed
 for this mobile integration.
+
+## Fleet map sharing
+
+Open the **Journeys** tab after dispatch assigns a journey. Tap **Start journey**
+to activate it and automatically share phone GPS; there is no separate map
+button. Tap **Confirm delivery** to end the journey and stop sharing. Pull down
+to refresh if the assignment is not listed yet. If dispatch started the journey,
+or the app was fully closed and reopened mid-trip, tap **Resume location sharing**.
+
+Sharing works across screens while Android keeps the app in the foreground.
+It pauses when the app is backgrounded, and resumes after the server confirms
+the same ongoing journey. The app sends new fixes roughly every ten seconds
+when available; raw GNSS measurements are not required. The separate GNSS
+research screen remains available for manual collection.
 
 Checks: `flutter analyze` and `flutter test`.
 

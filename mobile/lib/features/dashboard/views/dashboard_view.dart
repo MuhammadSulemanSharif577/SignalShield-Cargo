@@ -6,17 +6,20 @@ import 'package:go_router/go_router.dart';
 import '../../../app/routes/route_names.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../authentication/viewmodels/auth_viewmodel.dart';
+import '../../liveTracking/views/driver_journeys_view.dart';
 import '../widgets/dashboard_widgets.dart';
 
 class DashboardView extends ConsumerStatefulWidget {
-  const DashboardView({super.key});
+  const DashboardView({super.key, this.openJourneys = false});
+
+  final bool openJourneys;
 
   @override
   ConsumerState<DashboardView> createState() => _DashboardViewState();
 }
 
 class _DashboardViewState extends ConsumerState<DashboardView> {
-  int _selectedIndex = 0;
+  late int _selectedIndex = widget.openJourneys ? 1 : 0;
   bool _isLoggingOut = false;
 
   final List<String> _bottomTitles = [
@@ -451,32 +454,26 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           ),
           const SizedBox(height: 12),
           ...items.map(
-                (item) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                item.icon,
-                color: AppColors.primaryLight,
-              ),
-              title: Text(
-                item.title,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 14,
+            (item) => Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(item.icon, color: AppColors.primaryLight),
+                title: Text(
+                  item.title,
+                  style: const TextStyle(color: AppColors.text, fontSize: 14),
                 ),
-              ),
-              subtitle: Text(
-                item.subtitle,
-                style: const TextStyle(
+                subtitle: Text(
+                  item.subtitle,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+                trailing: const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 16,
                   color: AppColors.muted,
-                  fontSize: 12,
                 ),
+                onTap: () => _navigateToPage(item.destination),
               ),
-              trailing: const Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 16,
-                color: AppColors.muted,
-              ),
-              onTap: () => _navigateToPage(item.destination),
             ),
           ),
         ],
@@ -522,7 +519,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       case 0:
         return _buildHomeDashboard(screenWidth);
       case 1:
-        return _buildPlaceholderScreen('Journeys', Icons.route_outlined);
+        return const DriverJourneysView();
       case 2:
         return _buildPlaceholderScreen('Journey History', Icons.history);
       case 3:
@@ -665,7 +662,8 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           ),
         ),
         actions: [
-          PopupMenuButton<String>(
+           PopupMenuButton<String>(
+             tooltip: 'Account menu',
             color: AppColors.surface,
             onSelected: (value) {
               if (value == 'logout') {

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
-typedef TestReply = ({int status, Map<String, dynamic>? body});
+typedef TestReply = ({int status, Object? body});
 
 class TestAdapter implements HttpClientAdapter {
   TestAdapter(this.respond);
