@@ -7,6 +7,7 @@ from app.core.security import verify_password
 from app.core.time import utcnow
 from app.infrastructure.database.models.dashboard_model import ActivityModel, DeviceIssueModel, RecordingModel, ShipmentModel
 from app.infrastructure.database.models.fleet_model import DriverModel, DriverRecordModel, JourneyModel, VehicleModel
+from app.infrastructure.database.models.tracking_model import JourneyLatestLocationModel
 from app.infrastructure.database.models.user_model import UserModel
 
 
@@ -292,7 +293,9 @@ def populated_dashboard(fleet, db_factory):
     with db_factory() as db:
         model = db.get(VehicleModel, vehicle["id"])
         model.device = {**model.device, "receiver_state": "ok", "receiver_updated_at": now.isoformat()}
-        model.last_location = {"lat": 1.2, "lng": 3.4, "at": now.isoformat()}
+        model.last_location = {"lat": 1.2, "lng": 3.4, "at": (now - timedelta(hours=1)).isoformat()}
+        db.add(JourneyLatestLocationModel(journey_id=journey_id, driver_id=driver["id"],
+                                         lat=33.7, lng=73.03, recorded_at=now, received_at=now))
         db.add(ShipmentModel(id="shipment", journey_id=journey_id, status="in_transit", updated_at=now))
         for state in ("uploading", "queued", "failed"):
             db.add(RecordingModel(id=state, vehicle_id=vehicle["id"], recorded_at=now,
@@ -324,7 +327,8 @@ def test_dashboard_aggregates_persisted_records(client, populated_dashboard):
     assert data["gnss"]["recordingsToday"] == 3
     assert all(data["gnss"][key] == 1 for key in ("uploading", "queued", "failed", "processing"))
     assert data["activeJourneys"][0]["integrity"] == "alert_open"
-    assert data["activeJourneys"][0]["lastLocationAt"] is not None
+    tracked = client.get("/api/v1/tracking/drivers", headers=headers).json()["drivers"][0]["lastLocation"]
+    assert data["activeJourneys"][0]["lastLocationAt"] == tracked["recordedAt"]
     assert data["devices"][0]["vehicle"] == vehicle["registration"]
     assert data["incidents"][0]["status"] == "awaiting_review"
     assert len(data["activity"]) == 5

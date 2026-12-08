@@ -132,7 +132,7 @@ def test_tracking_projects_only_current_journey_fixes(client, db_factory, make_u
 def test_phone_fixes_feed_dispatcher_map_without_raw_measurements(client, db_factory, make_user, login_headers):
     driver, _ = make_user(["driver:access"])
     unlinked, _ = make_user(["driver:access"])
-    dispatcher, _ = make_user(["tracking:view"])
+    dispatcher, _ = make_user(["tracking:view", "dashboard:view", "journeys:view"])
     mobile = login_headers(driver)
     staff = login_headers(dispatcher)
     assert client.get(CURRENT, headers=login_headers(unlinked)).status_code == 403
@@ -143,7 +143,8 @@ def test_phone_fixes_feed_dispatcher_map_without_raw_measurements(client, db_fac
         db.add(DriverModel(id="phone-driver", user_id=driver.id, name="Phone Driver",
                            email="phone@example.com", phone="999", updated_at=start))
         db.add(VehicleModel(id="phone-vehicle", registration="PHONE-1", type="truck", model="Truck",
-                            status="active", updated_at=start))
+                            status="active", updated_at=start,
+                            last_location={"lat": 1, "lng": 2, "at": now.isoformat()}))
         db.commit()
         assert client.get(CURRENT, headers=mobile).json() == {"currentJourney": None}
         db.add(JourneyModel(id="phone-journey", driver_id="phone-driver", vehicle_id="phone-vehicle",
@@ -151,6 +152,9 @@ def test_phone_fixes_feed_dispatcher_map_without_raw_measurements(client, db_fac
                             updated_at=start))
         db.commit()
     assert client.get(CURRENT, headers=mobile).json()["currentJourney"]["id"] == "phone-journey"
+    dashboard_path = "/api/v1/dashboard/summary"
+    before = client.get(dashboard_path, headers=staff).json()
+    assert before["activeJourneys"][0]["lastLocationAt"] is None  # Ignore the legacy vehicle position.
     point = {"journeyId": "phone-journey", "lat": 6.2, "lng": 79.5, "recordedAt": now.isoformat()}
     assert client.post(PHONE_FIX, headers=staff, json=point).status_code == 403
     assert client.post(PHONE_FIX, headers=mobile, json={**point, "journeyId": "missing"}).status_code == 404
@@ -160,7 +164,11 @@ def test_phone_fixes_feed_dispatcher_map_without_raw_measurements(client, db_fac
     assert response.status_code == 200, response.text
     assert response.json() == {"updated": True}
     assert client.post(PHONE_FIX, headers=mobile, json={**point, "lat": 8}).json() == {"updated": False}
-    assert client.get(TRACKING, headers=staff).json()["drivers"][0]["lastLocation"]["lat"] == 6.2
+    tracked = client.get(TRACKING, headers=staff).json()["drivers"][0]["lastLocation"]
+    assert tracked["lat"] == 6.2
+    summary = client.get(dashboard_path, headers=staff).json()
+    assert summary["activeJourneys"][0]["lastLocationAt"] == tracked["recordedAt"]
+    assert summary["journeys"]["updatedAt"] == before["journeys"]["updatedAt"]
     with db_factory() as db:
         journey = db.get(JourneyModel, "phone-journey")
         journey.status = "completed"
@@ -169,3 +177,4 @@ def test_phone_fixes_feed_dispatcher_map_without_raw_measurements(client, db_fac
     assert client.get(CURRENT, headers=mobile).json() == {"currentJourney": None}
     assert client.post(PHONE_FIX, headers=mobile, json=point).status_code == 409
     assert client.get(TRACKING, headers=staff).json()["drivers"][0]["lastLocation"] is None
+    assert client.get(dashboard_path, headers=staff).json()["activeJourneys"] == []

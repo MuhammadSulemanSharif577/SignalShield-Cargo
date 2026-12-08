@@ -46,15 +46,16 @@ class DashboardSummary:
             for status in ("active", "scheduled", "completed", "delayed"):
                 setattr(snapshot.journeys, status, sum(journey.status == status for journey in journeys))
             journey_times.extend(journey.updated_at for journey in journeys)
-            vehicle_map = {vehicle.id: vehicle for vehicle in vehicles}
+            location_times = (
+                self.repository.journey_location_times([journey.id for journey in live], now)
+                if principal.can("tracking:view") else {}
+            )
             for journey in live:
-                vehicle = vehicle_map.get(journey.vehicle_id)
-                location = vehicle.last_location if vehicle else None
                 snapshot.active_journeys.append(ActiveJourney(
                     id=journey.id, vehicle=(journey.vehicle_registration or "") if principal.can("vehicles:view") else "",
                     driver=(journey.driver_name or "") if principal.can("drivers:view") else "",
                     route=journey.route, progress=journey.progress,
-                    last_location_at=location.get("at") if location and principal.can("tracking:view") else None,
+                    last_location_at=location_times.get(journey.id),
                     integrity=journey.integrity if principal.can("analysis:view", "alerts:view") else "not_assessed",
                 ))
         if principal.can("shipments:view"):

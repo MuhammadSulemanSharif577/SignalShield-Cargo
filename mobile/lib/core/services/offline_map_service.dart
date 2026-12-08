@@ -27,19 +27,24 @@ class OfflineMapService {
       '${mapDirectory.path}/pakistan.pmtiles',
     );
 
-    // Restore the bundled map if the stored file is missing.
-    if (!await file.exists()) {
+    // A previous build may have cached an LFS pointer instead of the archive.
+    if (!await _isPmtiles(file)) {
       await _restoreBundledMap(file);
     }
-
-    // Verify that the restored file is usable.
-    if (!await file.exists() || await file.length() == 0) {
-      throw Exception(
-        'Pakistan PMTiles file could not be restored.',
-      );
-    }
-
     return file;
+  }
+
+  static bool _hasHeader(List<int> bytes) =>
+      bytes.length >= 8 && String.fromCharCodes(bytes.take(7)) == 'PMTiles' && bytes[7] == 3;
+
+  Future<bool> _isPmtiles(File file) async {
+    if (!await file.exists() || await file.length() <= 127) return false;
+    final handle = await file.open();
+    try {
+      return _hasHeader(await handle.read(8));
+    } finally {
+      await handle.close();
+    }
   }
 
   Future<void> _restoreBundledMap(File destination) async {
@@ -50,9 +55,15 @@ class OfflineMapService {
       byteData.lengthInBytes,
     );
 
-    await destination.writeAsBytes(
-      bytes,
-      flush: true,
-    );
+    if (bytes.length <= 127 || !_hasHeader(bytes)) {
+      throw StateError('The Pakistan map bundle is invalid. On the development computer, fetch the Git LFS map asset and rebuild the app.');
+    }
+    final staging = await destination.parent.createTemp('map-');
+    try {
+      final archive = await File('${staging.path}/pakistan.pmtiles').writeAsBytes(bytes, flush: true);
+      await archive.rename(destination.path);
+    } finally {
+      await staging.delete(recursive: true);
+    }
   }
 }

@@ -10,6 +10,7 @@ import '../../features/dataset_collection/views/gnss_measurement_view.dart';
 import '../../features/dataset_collection/views/gnss_raw_session_history_view.dart';
 import 'package:driver_app/features/gnss_analysis/views/gnss_anomaly_replay_view.dart';
 import '../../features/liveTracking/views/offline_map_view.dart';
+import '../../features/liveTracking/driver_journeys.dart';
 import 'route_names.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -54,7 +55,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.liveTracking,
         name: RouteNames.liveTrackingName,
-        builder: (context, state) => const OfflineMapView(),
+        builder: (context, state) => OfflineMapView(
+          journey: state.extra is DriverJourney ? state.extra as DriverJourney : null,
+        ),
       ),
       GoRoute(
         path: RouteNames.gnssAnomalyReplay,

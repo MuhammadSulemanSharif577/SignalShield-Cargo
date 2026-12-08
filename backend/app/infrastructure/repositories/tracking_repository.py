@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -10,6 +12,24 @@ from app.infrastructure.database.models.fleet_model import DriverModel, JourneyM
 from app.infrastructure.database.models.tracking_model import JourneyLatestLocationModel
 
 ONGOING_STATUSES = ("active", "delayed")
+
+
+def trackable_journey_at(now: datetime):
+    return and_(
+        DriverModel.status == "active",
+        JourneyModel.status.in_(ONGOING_STATUSES),
+        JourneyModel.started_at <= now,
+        JourneyModel.ended_at.is_(None),
+    )
+
+
+def current_journey_fix_at(now: datetime):
+    return and_(
+        JourneyLatestLocationModel.journey_id == JourneyModel.id,
+        JourneyLatestLocationModel.driver_id == JourneyModel.driver_id,
+        JourneyLatestLocationModel.recorded_at >= JourneyModel.started_at,
+        JourneyLatestLocationModel.recorded_at <= now,
+    )
 
 
 def save_latest_location(db: Session, journey_id: str, **values) -> bool:
@@ -30,10 +50,7 @@ class SQLAlchemyTrackingRepository:
     def current_journey(self, driver_id: str) -> TrackingJourney | None:
         journey = self.db.scalar(select(JourneyModel).join(DriverModel, DriverModel.id == JourneyModel.driver_id).where(
             JourneyModel.driver_id == driver_id,
-            DriverModel.status == "active",
-            JourneyModel.status.in_(ONGOING_STATUSES),
-            JourneyModel.started_at <= utcnow(),
-            JourneyModel.ended_at.is_(None),
+            trackable_journey_at(utcnow()),
         ))
         if journey is None:
             return None
@@ -75,17 +92,9 @@ class SQLAlchemyTrackingRepository:
                    func.coalesce(journey_vehicle.registration, assigned_vehicle.registration))
             .outerjoin(journey, and_(
                 journey.driver_id == DriverModel.id,
-                DriverModel.status == "active",
-                journey.status.in_(ONGOING_STATUSES),
-                journey.started_at <= now,
-                journey.ended_at.is_(None),
+                trackable_journey_at(now),
             ))
-            .outerjoin(latest, and_(
-                latest.journey_id == journey.id,
-                latest.driver_id == DriverModel.id,
-                latest.recorded_at >= journey.started_at,
-                latest.recorded_at <= now,
-            ))
+            .outerjoin(latest, current_journey_fix_at(now))
             .outerjoin(journey_vehicle, journey_vehicle.id == journey.vehicle_id)
             .outerjoin(assigned_vehicle, assigned_vehicle.driver_id == DriverModel.id)
             .order_by(DriverModel.name, DriverModel.id)

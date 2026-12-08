@@ -36,6 +36,13 @@ for this mobile integration.
 
 ## Fleet map sharing
 
+The **Journeys** tab shows exact pickup and delivery pins, addresses, and entrance
+instructions before departure. **Navigate to pickup/delivery** opens the saved
+coordinates in Google Maps or a browser; **View stops on offline map** shows both
+pins on the installed Pakistan map. An assignment fetched while signed in can
+be read during a connection loss; dispatch changes may not be reflected until
+you refresh online. Starting and completing still require a server connection.
+
 Open the **Journeys** tab after dispatch assigns a journey. Tap **Start journey**
 to activate it and automatically share phone GPS; there is no separate map
 button. Tap **Confirm delivery** to end the journey and stop sharing. Pull down

@@ -22,8 +22,11 @@ import '../widgets/tracking_status_panel.dart';
 import '../../../core/services/route_service.dart';
 import '../../../app/routes/route_names.dart';
 import '../journey_sharing_controller.dart';
+import '../driver_journeys.dart';
 class OfflineMapView extends ConsumerStatefulWidget {
-  const OfflineMapView({super.key});
+  const OfflineMapView({super.key, this.journey});
+
+  final DriverJourney? journey;
 
   @override
   ConsumerState<OfflineMapView> createState() => _OfflineMapViewState();
@@ -436,6 +439,7 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
   @override
   void initState() {
     super.initState();
+    if (widget.journey != null) _isCameraFollowing = false;
     _gnssMonitor = ref.read(gnssMeasurementViewModelProvider.notifier);
     _petrolPumpController = PetrolPumpController();
 
@@ -445,6 +449,35 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _applySharingState(null, ref.read(journeySharingProvider));
     });
+  }
+
+  void _focusStop(DriverJourneyStop stop) {
+    setState(() => _isCameraFollowing = false);
+    final map = _mapController;
+    if (map != null) {
+      unawaited(map.moveCamera(CameraUpdate.position(
+        center: Geographic(lon: stop.lng, lat: stop.lat), zoom: 15,
+      )));
+    }
+  }
+
+  MarkerLayer _journeyStopPin(DriverJourneyStop stop, {required bool pickup}) {
+    return MarkerLayer(
+      points: [
+        Feature<Point>(
+          id: pickup ? 'journey-pickup' : 'journey-delivery',
+          geometry: Point.build([stop.lng, stop.lat]),
+          properties: {'name': stop.name},
+        ),
+      ],
+      icon: pickup
+          ? const .iconData(Icons.warehouse, color: Color(0xFF22C55E), size: 38)
+          : const .iconData(Icons.flag, color: Color(0xFFFBBF24), size: 38),
+      iconSize: const .literal(1.0),
+      iconAnchor: const .literal(IconAnchor.center),
+      iconAllowOverlap: const .literal(true),
+      iconIgnorePlacement: const .literal(true),
+    );
   }
 
 
@@ -763,6 +796,9 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
           }
 
           final (mapFile, glyphUrl) = snapshot.data!;
+          final pickup = widget.journey?.pickup;
+          final delivery = widget.journey?.delivery;
+          final focus = widget.journey?.isOngoing == true ? delivery ?? pickup : pickup ?? delivery;
 
           return Stack(
             children: [
@@ -793,6 +829,8 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
                     points: _petrolPumpFeatures,
                     onClick: _onPetrolPumpTapped,
                   ),
+                  if (pickup != null) _journeyStopPin(pickup, pickup: true),
+                  if (delivery != null) _journeyStopPin(delivery, pickup: false),
 
                   if (_currentPosition != null)
                     MarkerLayer(
@@ -826,10 +864,10 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
                   ),
                   initCamera: CameraUpdate.position(
                     center: Geographic(
-                      lon: 69.022978,
-                      lat: 30.241484,
+                      lon: focus?.lng ?? 69.022978,
+                      lat: focus?.lat ?? 30.241484,
                     ),
-                    zoom: 5,
+                    zoom: focus == null ? 5 : 15,
                   ),
                   minZoom: 4,
                   maxZoom: 17,
@@ -857,6 +895,19 @@ class _OfflineMapViewState extends ConsumerState<OfflineMapView> {
                  rawUploadError: rawGnssState.uploadErrorMessage,
                 fleetTrackingStatus: sharingMessage ?? 'Start an assigned journey to share your location',
               ),
+              if (pickup != null || delivery != null)
+                Positioned(
+                  right: 12, top: 12,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (pickup != null)
+                        FilledButton.tonalIcon(onPressed: () => _focusStop(pickup), icon: const Icon(Icons.warehouse), label: const Text('Pickup')),
+                      if (delivery != null)
+                        FilledButton.tonalIcon(onPressed: () => _focusStop(delivery), icon: const Icon(Icons.flag), label: const Text('Delivery')),
+                    ],
+                  ),
+                ),
 
               if (_activeRoute != null &&
                   _remainingRouteDistanceMeters != null)

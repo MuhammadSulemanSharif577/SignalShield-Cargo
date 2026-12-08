@@ -62,8 +62,10 @@ void main() {
     var status = 'scheduled';
     var uploads = 0;
     Map<String, dynamic> journey() => {
-      'id': 'j1', 'status': status, 'route': 'Warehouse to depot',
+      'id': 'j1', 'driverId': 'd1', 'status': status, 'route': 'Warehouse to depot',
       'vehicleRegistration': 'TRUCK-1', 'plannedAt': '2026-12-07T09:00:00Z',
+      'pickup': {'name': 'Warehouse', 'address': 'Loading Road', 'lat': 34.15, 'lng': 73.22, 'instructions': 'Gate 2'},
+      'delivery': {'name': 'Depot', 'address': 'Receiving Road', 'lat': 33.99, 'lng': 72.93, 'instructions': 'Bay 4'},
     };
     final adapter = TestAdapter((request) {
       final path = request.path;
@@ -97,6 +99,11 @@ void main() {
     await tester.tap(find.text('Journeys'));
     await tester.pumpAndSettle();
     expect(location.listening, isFalse);
+    expect(find.text('Loading Road'), findsOneWidget);
+    expect(find.text('Gate 2'), findsOneWidget);
+    expect(find.text('Navigate to pickup'), findsOneWidget);
+    await tester.ensureVisible(find.text('Start journey'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Start journey'));
     await tester.pumpAndSettle();
     expect(location.listening, isTrue);
@@ -115,6 +122,8 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(location.listening, isTrue);
+    await tester.ensureVisible(find.text('Confirm delivery'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm delivery'));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Confirm delivery')));
