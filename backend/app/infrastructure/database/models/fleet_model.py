@@ -53,6 +53,8 @@ class JourneyModel(Base):
     vehicle_id: Mapped[str] = mapped_column(ForeignKey("vehicles.id"), index=True)
     driver_id: Mapped[str] = mapped_column(ForeignKey("drivers.id"), index=True)
     route: Mapped[str] = mapped_column(String(500))
+    pickup: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    delivery: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     status: Mapped[str] = mapped_column(String(16))
     planned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

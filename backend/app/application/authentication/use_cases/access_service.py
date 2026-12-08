@@ -17,7 +17,7 @@ from app.core.time import utcnow
 from app.domain.authentication.entities.access import AccessSession, Role
 from app.domain.authentication.entities.user import User
 from app.domain.authentication.interfaces.access_repository import AccessRepository
-from app.domain.authentication.permissions import DRIVER_ROLE_ID
+from app.domain.authentication.permissions import DRIVER_ROLE_ID, STAFF_PRESET_ROLE_IDS
 
 
 def token_digest(token: str) -> str:
@@ -166,7 +166,7 @@ class AccessService:
             raise APIError(409, "conflict", "Email is already registered.")
         user = User(None, request.name, email, hash_password(request.password),
                     is_active=False, status="pending",
-                    role_ids=self._validate_roles(request.role_ids))
+                    role_ids=self._validate_roles(request.role_ids), must_change_password=True)
         self.repository.save_user(user)
         self.repository.record_activity(principal.user.full_name, f"Created user {user.full_name}.")
         self.repository.commit()
@@ -222,6 +222,8 @@ class AccessService:
     def update_role(self, role_id: str, request: RoleInput, principal: Principal) -> RoleResponse:
         if role_id == DRIVER_ROLE_ID:
             raise APIError(409, "conflict", "The built-in Driver role cannot be changed.")
+        if role_id in STAFF_PRESET_ROLE_IDS:
+            raise APIError(409, "conflict", "Built-in staff roles are fixed. Create a custom role to use different permissions.")
         role = self.repository.get_role(role_id, lock=True)
         if role is None:
             raise APIError(404, "not_found", "Role not found.")

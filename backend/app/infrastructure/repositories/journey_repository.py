@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.application.fleet.journey_schemas import (
-    JourneyAction, JourneyDriverOption, JourneyInput, JourneyOptions, JourneyVehicleOption,
+    JourneyAction, JourneyDriverOption, JourneyInput, JourneyOptions, JourneyStops, JourneyVehicleOption,
 )
 from app.application.fleet.schemas import JourneyRef
 from app.core.errors import APIError
@@ -26,6 +26,7 @@ class SQLAlchemyJourneyRepository:
             route=journey.route, status=journey.status, planned_at=aware(journey.planned_at),
             started_at=aware(journey.started_at), ended_at=aware(journey.ended_at),
             driver_name=name, vehicle_registration=registration,
+            pickup=journey.pickup, delivery=journey.delivery,
         )
 
     @staticmethod
@@ -79,10 +80,29 @@ class SQLAlchemyJourneyRepository:
         self._lock_assignment(data.driver_id, data.vehicle_id)
         now = utcnow()
         journey_id = str(uuid4())
-        self.db.add(JourneyModel(
-            id=journey_id, driver_id=data.driver_id, vehicle_id=data.vehicle_id, route=data.route,
+        journey = JourneyModel(
+            id=journey_id, driver_id=data.driver_id, vehicle_id=data.vehicle_id,
             status="scheduled", planned_at=aware(data.planned_at) or now, updated_at=now,
-        ))
+        )
+        self._set_stops(journey, data)
+        self.db.add(journey)
+        self.db.commit()
+        return self.get(journey_id)
+
+    @staticmethod
+    def _set_stops(journey: JourneyModel, stops: JourneyStops) -> None:
+        journey.pickup = stops.pickup.model_dump()
+        journey.delivery = stops.delivery.model_dump()
+        journey.route = f"{stops.pickup.name} to {stops.delivery.name}"
+
+    def update_stops(self, journey_id: str, stops: JourneyStops) -> JourneyRef:
+        journey = self.db.get(JourneyModel, journey_id, with_for_update=True)
+        if journey is None:
+            raise APIError(404, "not_found", "Journey not found.")
+        if journey.status != "scheduled":
+            raise APIError(409, "rule", "Stops can only be edited before a journey starts.")
+        self._set_stops(journey, stops)
+        journey.updated_at = utcnow()
         self.db.commit()
         return self.get(journey_id)
 
@@ -103,6 +123,8 @@ class SQLAlchemyJourneyRepository:
                 return self.get(journey_id)
         now = utcnow()
         if command.action == "start" and journey.status == "scheduled":
+            if journey.pickup is None or journey.delivery is None:
+                raise APIError(409, "rule", "Ask dispatch to set exact pickup and delivery locations before starting.")
             self._lock_assignment(journey.driver_id, journey.vehicle_id)
             busy = self.db.scalar(select(JourneyModel.id).where(
                 JourneyModel.status.in_(ONGOING),

@@ -43,3 +43,5 @@ class Journey:
     progress: float = 0
     integrity: str = "not_assessed"
     updated_at: datetime | None = None
+    pickup: dict | None = None
+    delivery: dict | None = None

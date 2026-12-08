@@ -93,6 +93,7 @@ class SQLAlchemyFleetRepository:
                 aware(row.planned_at), aware(row.started_at), aware(row.ended_at),
                 driver.name if driver else None, vehicle.registration if vehicle else None,
                 row.progress, row.integrity, aware(row.updated_at),
+                row.pickup, row.delivery,
             ))
         return result
 

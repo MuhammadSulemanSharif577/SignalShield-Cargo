@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import EmailStr, Field, field_validator
 
+from app.application.fleet.journey_schemas import JourneyStop
 from app.application.schemas import APIModel
 
 VehicleStatus = Literal["active", "inactive", "maintenance", "unavailable"]
@@ -73,6 +74,8 @@ class JourneyRef(APIModel):
     ended_at: datetime | None
     driver_name: str | None
     vehicle_registration: str | None
+    pickup: JourneyStop | None = None
+    delivery: JourneyStop | None = None
 
 
 class VehicleView(APIModel):

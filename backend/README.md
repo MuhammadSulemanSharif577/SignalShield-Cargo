@@ -47,7 +47,27 @@ The initial password must contain at least 10 characters, an uppercase letter, a
 lowercase letter, and a number. Passwords are hashed and never returned by user
 endpoints. Share initial credentials through a secure channel. New users remain
 pending until an administrator activates them with
-`PATCH /api/v1/users/{id}` and `{"status": "active"}`.
+`PATCH /api/v1/users/{id}` and `{"status": "active"}`. On first sign-in the
+user must replace the initial password before any role permissions take effect.
+Existing accounts do not get a new password-change requirement.
+
+### Built-in staff roles
+
+`alembic upgrade head` adds four fixed, assignable staff roles. All can view
+the dashboard; their additional permissions are:
+
+| Role | Access |
+| --- | --- |
+| Fleet Dispatcher | Manage journeys, view live tracking, and read driver, vehicle, and shipment information |
+| Cargo / Warehouse Coordinator | Manage shipments and warehouse/inventory; view journeys for pickup and delivery coordination |
+| GNSS Security Analyst | View GNSS and integrity analysis, manage alerts and incidents, and view security reports |
+| Fleet Operations Manager | Manage driver profiles, vehicles, and journeys; view live tracking, cargo, alerts, incidents, and operational reports |
+
+None of these grants access to user or role administration, driver credentials,
+audit logs, settings, or the driver app. Existing roles and assignments are left
+alone. If a custom role already uses the same name, the preset gets a `(built-in)`
+suffix. Custom roles remain available for different combinations of permissions.
+Role grants do not implement screens or endpoints that are still planned.
 
 Existing installations must run `alembic upgrade head`. The removal migration
 deletes queued emails, password-reset tokens, and email MFA challenges/enrollment.
@@ -68,12 +88,17 @@ The existing `journeys` table backs the dispatcher workflow:
   `journeys:view` or `journeys:manage`.
 - `GET /api/v1/journeys/options` lists active drivers and vehicles for managers.
 - `POST /api/v1/journeys` requires `journeys:manage` and creates a `scheduled`
-  journey from `{route, driverId, vehicleId, plannedAt?}`. `plannedAt`, when
-  provided, must have a timezone and does not start the journey automatically.
+  journey from `{pickup, delivery, driverId, vehicleId, plannedAt?}`. Both stops
+  need `{name, address, lat, lng, instructions?}`. The route label is generated
+  from the site names, and `plannedAt` does not start the journey automatically.
+- `PUT /api/v1/journeys/{id}/stops` requires `journeys:manage` and updates
+  `{pickup, delivery}` for a scheduled journey. Apply `alembic upgrade head`
+  before using these routes. Old locations are not guessed; a legacy scheduled
+  journey needs both pins set before it can start.
 - `POST /api/v1/journeys/{id}/status` requires `journeys:manage` and accepts
   `{action: "start" | "complete" | "cancel"}`. A driver or vehicle cannot
-  start a second ongoing journey. Starting makes a journey available to the
-  assigned Android driver; completing or cancelling it removes it from tracking.
+  start a second ongoing journey. A scheduled assignment is visible in Android;
+  starting enables tracking and completing or cancelling removes its live marker.
 
 Journey assignments do not modify permanent fleet assignments. If a driver or
 vehicle is already paired in Fleet, the journey must respect that pairing.

@@ -19,7 +19,9 @@ def test_driver_can_start_and_complete_only_their_own_assignment(client, db_fact
         db.commit()
 
     response = client.post("/api/v1/journeys", headers=dispatch, json={
-        "driverId": "d1", "vehicleId": "v1", "route": "Warehouse to depot",
+        "driverId": "d1", "vehicleId": "v1",
+        "pickup": {"name": "Warehouse", "address": "Loading Road", "lat": 34.15, "lng": 73.22},
+        "delivery": {"name": "Depot", "address": "Receiving Road", "lat": 33.99, "lng": 72.93},
     })
     assert response.status_code == 201, response.text
     journey = response.json()
@@ -27,6 +29,7 @@ def test_driver_can_start_and_complete_only_their_own_assignment(client, db_fact
     assert client.get(ASSIGNMENTS, headers=dispatch).status_code == 403
     assert client.get(ASSIGNMENTS, headers=stranger).json() == []
     assert client.get(ASSIGNMENTS, headers=mobile).json() == [journey]
+    assert journey["pickup"]["lng"] == 73.22 and journey["delivery"]["address"] == "Receiving Road"
     for action in ("start", "complete"):
         assert client.post(url, headers=stranger, json={"action": action}).status_code == 404
     assert client.post(url, headers=mobile, json={"action": "cancel"}).status_code == 422
