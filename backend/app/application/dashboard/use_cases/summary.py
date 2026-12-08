@@ -58,7 +58,7 @@ class DashboardSummary:
                     last_location_at=location_times.get(journey.id),
                     integrity=journey.integrity if principal.can("analysis:view", "alerts:view") else "not_assessed",
                 ))
-        if principal.can("shipments:view"):
+        if principal.can("shipments:view", "shipments:manage"):
             shipments = self.repository.shipments()
             snapshot.journeys.shipments_in_transit = sum(row["status"] == "in_transit" for row in shipments)
             journey_times.extend(row["updated_at"] for row in shipments)

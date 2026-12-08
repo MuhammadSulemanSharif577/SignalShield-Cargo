@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.application.authentication.use_cases.access_service import Principal
 from app.application.fleet.journey_schemas import JourneyAction, JourneyInput, JourneyOptions, JourneyStops
 from app.application.fleet.schemas import JourneyRef
 from app.infrastructure.database.connection import get_db
@@ -37,6 +38,7 @@ def journey_stops(journey_id: str, data: JourneyStops, db: Session = Depends(get
     return SQLAlchemyJourneyRepository(db).update_stops(journey_id, data)
 
 
-@router.post("/{journey_id}/status", response_model=JourneyRef, dependencies=[manage])
-def journey_status(journey_id: str, data: JourneyAction, db: Session = Depends(get_db)):
-    return SQLAlchemyJourneyRepository(db).transition(journey_id, data)
+@router.post("/{journey_id}/status", response_model=JourneyRef)
+def journey_status(journey_id: str, data: JourneyAction,
+                   principal: Principal = manage, db: Session = Depends(get_db)):
+    return SQLAlchemyJourneyRepository(db).transition(journey_id, data, actor=principal.user.full_name)

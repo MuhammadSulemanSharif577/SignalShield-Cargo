@@ -108,6 +108,27 @@ through `GET /api/v1/tracking/me/assignments`. A linked driver can POST
 for their own journey only. Driver retries of an already-applied action preserve
 the original timestamps. Dispatch retains manual overrides and cancellation.
 
+## Shipments
+
+Run `alembic upgrade head` before using Shipments or starting a journey with
+this backend version. The migration preserves existing shipment records.
+The web app exposes `/shipments` and a manifest on each journey.
+`shipments:view` grants read access; `shipments:manage` also allows creating,
+editing drafts, assigning cargo, and confirming loading and delivery.
+
+A ready shipment can be assigned to a scheduled journey when both pins are
+within 25 meters of their corresponding journey stops. Multiple shipments can
+share a journey. A coordinator confirms loading in the shipment record or
+selects multiple ready shipments in the journey manifest. On departure,
+loaded cargo becomes **In transit**; ready cargo that was not loaded becomes
+unassigned so it can be rescheduled.
+
+Journey completion moves in-transit cargo to **Awaiting confirmation**, not
+**Delivered**. A coordinator confirms each delivery or reports an exception
+with a reason. Cancelling a journey flags already loaded or in-transit cargo
+for review. Shipment history records actions, actors, and timestamps.
+The Android journey workflow does not need an update.
+
 ## Dispatcher live tracking
 
 `GET /api/v1/tracking/drivers` requires `tracking:view` and returns a

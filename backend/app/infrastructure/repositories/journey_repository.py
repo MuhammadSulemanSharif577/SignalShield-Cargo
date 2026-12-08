@@ -11,6 +11,7 @@ from app.application.fleet.schemas import JourneyRef
 from app.core.errors import APIError
 from app.core.time import aware, utcnow
 from app.infrastructure.database.models.fleet_model import DriverModel, JourneyModel, VehicleModel
+from app.infrastructure.repositories.shipment_repository import compatible, open_manifest, sync_journey_shipments
 
 ONGOING = ("active", "delayed")
 
@@ -101,12 +102,15 @@ class SQLAlchemyJourneyRepository:
             raise APIError(404, "not_found", "Journey not found.")
         if journey.status != "scheduled":
             raise APIError(409, "rule", "Stops can only be edited before a journey starts.")
+        pickup, delivery = stops.pickup.model_dump(), stops.delivery.model_dump()
+        if any(not compatible(shipment, pickup, delivery) for shipment in open_manifest(self.db, journey_id)):
+            raise APIError(409, "rule", "Remove incompatible shipments from this journey before moving its stops.")
         self._set_stops(journey, stops)
         journey.updated_at = utcnow()
         self.db.commit()
         return self.get(journey_id)
 
-    def transition(self, journey_id: str, command: JourneyAction, *, driver_id: str | None = None) -> JourneyRef:
+    def transition(self, journey_id: str, command: JourneyAction, *, driver_id: str | None = None, actor: str | None = None) -> JourneyRef:
         query = select(JourneyModel).where(JourneyModel.id == journey_id)
         if driver_id is not None:
             query = query.where(JourneyModel.driver_id == driver_id)
@@ -147,6 +151,8 @@ class SQLAlchemyJourneyRepository:
 
         journey.updated_at = now
         try:
+            driver = self.db.get(DriverModel, driver_id) if driver_id else None
+            sync_journey_shipments(self.db, journey_id, command.action, actor or (driver.name if driver else "Dispatch"), now)
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
